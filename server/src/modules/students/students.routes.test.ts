@@ -5,6 +5,7 @@ import jwt from 'jsonwebtoken';
 import { Prisma } from '@prisma/client';
 import { env } from '../../config/env';
 import { prisma } from '../../config/prisma';
+import { app, setDatabaseReady } from '../../app';
 import { errorHandler } from '../../middleware/errorHandler';
 import studentsRoutes from './students.routes';
 
@@ -29,6 +30,7 @@ const db = prisma as unknown as {
     update: (...args: unknown[]) => Promise<TestStudent>;
   };
   auditLog: { create: (...args: unknown[]) => Promise<unknown> };
+  $queryRaw: (...args: unknown[]) => Promise<unknown>;
 };
 
 const students: TestStudent[] = [];
@@ -37,6 +39,8 @@ const enrollmentTwo = '00000000-0000-4000-8000-000000000002';
 const existingEnrollments = new Set([enrollmentOne, enrollmentTwo]);
 let server: ReturnType<express.Application['listen']>;
 let baseUrl = '';
+let applicationServer: ReturnType<express.Application['listen']>;
+let applicationUrl = '';
 
 function token(role: 'ADMIN' | 'MANAGER' | 'AGENT') {
   return jwt.sign({ id: `test-${role.toLowerCase()}` }, env.JWT_SECRET, { expiresIn: '5m' });
@@ -94,20 +98,29 @@ before(async () => {
     return found;
   };
   db.auditLog.create = async () => ({ id: 'audit' });
+  db.$queryRaw = async () => { throw new Error('database unavailable'); };
 
-  const app = express();
-  app.use(express.json());
-  app.use('/api/students', studentsRoutes);
-  app.use(errorHandler);
-  server = app.listen(0, '127.0.0.1');
+  const studentTestApp = express();
+  studentTestApp.use(express.json());
+  studentTestApp.use('/api/students', studentsRoutes);
+  studentTestApp.use(errorHandler);
+  server = studentTestApp.listen(0, '127.0.0.1');
   await new Promise<void>((resolve) => server.once('listening', resolve));
   const address = server.address();
   if (!address || typeof address === 'string') throw new Error('test server did not start');
   baseUrl = `http://127.0.0.1:${address.port}/api`;
+
+  setDatabaseReady(false);
+  applicationServer = app.listen(0, '127.0.0.1');
+  await new Promise<void>((resolve) => applicationServer.once('listening', resolve));
+  const applicationAddress = applicationServer.address();
+  if (!applicationAddress || typeof applicationAddress === 'string') throw new Error('application test server did not start');
+  applicationUrl = `http://127.0.0.1:${applicationAddress.port}/api`;
 });
 
 after(async () => {
   await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  await new Promise<void>((resolve, reject) => applicationServer.close((error) => error ? reject(error) : resolve()));
 });
 
 test('student endpoints enforce authentication and roles', async () => {
@@ -135,4 +148,17 @@ test('student number uniqueness rejects a duplicate on another enrollment', asyn
   const duplicate = await request('POST', '/students', 'MANAGER', { enrollmentId: enrollmentTwo, studentNumber: 'JTA-001' });
   assert.equal(duplicate.status, 409);
   assert.equal(duplicate.data.error, 'UNIQUE_CONSTRAINT');
+});
+
+test('HTTP binds and health reports database readiness without exposing API routes', async () => {
+  const unavailableHealth = await fetch(`${applicationUrl}/health`);
+  const unavailableBody = await unavailableHealth.text();
+  assert.equal(unavailableHealth.status, 503, unavailableBody);
+  assert.deepEqual(JSON.parse(unavailableBody), { status: 'unavailable' });
+  assert.equal((await fetch(`${applicationUrl}/students`)).status, 503);
+
+  db.$queryRaw = async () => [];
+  const readyHealth = await fetch(`${applicationUrl}/health`);
+  assert.equal(readyHealth.status, 200);
+  assert.equal((await readyHealth.json() as { status: string }).status, 'ok');
 });

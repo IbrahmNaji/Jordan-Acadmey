@@ -1,4 +1,4 @@
-import { app } from './app';
+import { app, setDatabaseReady } from './app';
 import { env } from './config/env';
 import { logger } from './utils/logger';
 import { prisma } from './config/prisma';
@@ -6,44 +6,49 @@ import { prisma } from './config/prisma';
 let server: ReturnType<typeof app.listen> | undefined;
 let shuttingDown = false;
 
-async function main() {
-  try {
-    let attempt = 0;
-    while (true) {
-      try {
-        await prisma.$connect();
-        break;
-      } catch (err) {
-        const code =
-          typeof err === 'object' && err !== null && 'code' in err
-            ? String((err as { code: unknown }).code)
-            : '';
-        const message = err instanceof Error ? err.message : String(err);
-        const transient =
-          ['P1001', 'P1002', 'P1017'].includes(code) ||
-          /ECONNRESET|ECONNREFUSED|ETIMEDOUT|EAI_AGAIN|Can't reach database server|server has closed the connection/i.test(message);
-        if (!transient) throw err;
-
-        attempt += 1;
-        const delayMs = Math.min(30_000, 1_000 * 2 ** Math.min(attempt - 1, 5));
-        logger.warn('Database is temporarily unavailable; retrying connection.', {
-          code: code || 'CONNECTION_ERROR',
-          attempt,
-          delayMs,
+async function connectDatabaseWithRetry() {
+  let attempt = 0;
+  while (!shuttingDown) {
+    try {
+      await prisma.$connect();
+      setDatabaseReady(true);
+      logger.info('✅ Database connected');
+      return;
+    } catch (err) {
+      setDatabaseReady(false);
+      const code =
+        typeof err === 'object' && err !== null && 'code' in err
+          ? String((err as { code: unknown }).code)
+          : '';
+      const message = err instanceof Error ? err.message : String(err);
+      const transient =
+        ['P1001', 'P1002', 'P1017'].includes(code) ||
+        /ECONNRESET|ECONNREFUSED|ETIMEDOUT|EAI_AGAIN|Can't reach database server|server has closed the connection/i.test(message);
+      if (!transient) {
+        logger.error('Database connection failed; API remains unavailable.', {
+          code: code || 'DATABASE_CONNECTION_ERROR',
         });
-        await new Promise((resolve) => setTimeout(resolve, delayMs));
+        return;
       }
-    }
-    logger.info('✅ Database connected');
 
-    server = app.listen(env.PORT, '0.0.0.0', () => {
-      logger.info(`🚀 Server listening on port ${env.PORT}`);
-      logger.info(`🌍 Environment: ${env.NODE_ENV}`);
-    });
-  } catch (err) {
-    logger.error('Failed to start server:', err);
-    process.exit(1);
+      attempt += 1;
+      const delayMs = Math.min(30_000, 1_000 * 2 ** Math.min(attempt - 1, 5));
+      logger.warn('Database is temporarily unavailable; retrying connection.', {
+        code: code || 'CONNECTION_ERROR',
+        attempt,
+        delayMs,
+      });
+      await new Promise((resolve) => setTimeout(resolve, delayMs));
+    }
   }
+}
+
+function main() {
+  server = app.listen(env.PORT, '0.0.0.0', () => {
+    logger.info(`🚀 Server listening on port ${env.PORT}`);
+    logger.info(`🌍 Environment: ${env.NODE_ENV}`);
+  });
+  void connectDatabaseWithRetry();
 }
 
 async function shutdown(signal: NodeJS.Signals) {

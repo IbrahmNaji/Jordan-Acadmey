@@ -32,6 +32,11 @@ import { bootstrapAdminAccount } from './modules/adminRecovery/adminBootstrap.se
 import { registerAdminBootstrapRoute } from './modules/adminRecovery/adminBootstrap.routes';
 
 export const app = express();
+let databaseReady = false;
+
+export function setDatabaseReady(ready: boolean) {
+  databaseReady = ready;
+}
 
 app.disable('x-powered-by');
 if (env.TRUST_PROXY) app.set('trust proxy', 1);
@@ -43,10 +48,17 @@ app.use(express.json({ limit: '1mb' }));
 app.get('/api/health', async (_req, res) => {
   try {
     await prisma.$queryRaw`SELECT 1`;
+    databaseReady = true;
     res.json({ status: 'ok', time: new Date().toISOString() });
   } catch {
+    databaseReady = false;
     res.status(503).json({ status: 'unavailable' });
   }
+});
+
+app.use('/api', (req, res, next) => {
+  if (req.path === '/health' || databaseReady) return next();
+  res.status(503).json({ error: 'DATABASE_UNAVAILABLE' });
 });
 
 app.use(
