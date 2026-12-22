@@ -23,6 +23,7 @@ export type Channel =
   | 'OTHER';
 
 export type EnrollmentStatus = 'ACTIVE' | 'COMPLETED' | 'CANCELLED';
+export type StudentStatus = 'REGISTERED' | 'ACTIVE' | 'GRADUATED' | 'WITHDRAWN' | 'SUSPENDED';
 
 export type PaymentMethod =
   | 'CASH'
@@ -169,6 +170,24 @@ export interface Enrollment {
     status: BatchStatus;
   } | null;
   payments?: Payment[];
+}
+
+export interface Student {
+  id: string;
+  studentNumber: string;
+  enrollmentId: string;
+  status: StudentStatus;
+  dateOfBirth?: string | null;
+  address?: string | null;
+  guardianName?: string | null;
+  guardianPhone?: string | null;
+  createdAt: string;
+  updatedAt: string;
+  enrollment: Enrollment & {
+    lead?: { id: string; fullName: string; phone: string; email?: string | null };
+    courseRef?: { title: string; shortTitle: string } | null;
+    batch?: { code?: string | null; title?: string | null } | null;
+  };
 }
 
 export interface DashboardStats {

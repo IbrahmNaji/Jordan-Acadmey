@@ -23,6 +23,7 @@ const LeadDetails = lazy(() => import('./pages/LeadDetails'));
 const FollowUps = lazy(() => import('./pages/FollowUps'));
 const Campaigns = lazy(() => import('./pages/Campaigns'));
 const Enrollments = lazy(() => import('./pages/Enrollments'));
+const Students = lazy(() => import('./pages/Students'));
 const Reports = lazy(() => import('./pages/Reports'));
 const UsersPage = lazy(() => import('./pages/Users'));
 const AuditLog = lazy(() => import('./pages/AuditLog'));
@@ -168,6 +169,7 @@ export default function App() {
                 <Route path="follow-ups" element={<FollowUps />} />
                 <Route path="campaigns" element={<Campaigns />} />
                 <Route path="enrollments" element={<Enrollments />} />
+                <Route path="students" element={<RequireRole roles={['ADMIN', 'MANAGER']}><Students /></RequireRole>} />
                 <Route path="attendance" element={<Attendance />} />
                 <Route
                   path="academy"

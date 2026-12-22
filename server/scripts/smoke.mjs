@@ -37,6 +37,7 @@ const createdCourseIds = [];
 const createdMediaIds = [];
 const createdBatchIds = [];
 const createdEnrollmentIds = [];
+const createdStudentIds = [];
 const createdVehicleIds = [];
 const createdDealIds = [];
 const createdWorkshopRequestIds = [];
@@ -500,6 +501,33 @@ async function main() {
         );
         const smokeEnrollmentId = firstEnrollment.data?.id;
         if (smokeEnrollmentId) createdEnrollmentIds.push(smokeEnrollmentId);
+        if (smokeEnrollmentId) {
+          const studentNumber = `SMK-${randomBytes(5).toString('hex')}`;
+          check('students API requires authentication', (await api('GET', '/students')).status === 401);
+          check('agent cannot access student records', (await api('GET', '/students', { token: agentToken })).status === 403);
+          check('agent cannot create student records', (await api('POST', '/students', { token: agentToken, body: { enrollmentId: smokeEnrollmentId, studentNumber } })).status === 403);
+
+          const createStudent = await api('POST', '/students', {
+            token: managerToken,
+            body: { enrollmentId: smokeEnrollmentId, studentNumber },
+          });
+          if (createStudent.status === 201) createdStudentIds.push(createStudent.data.id);
+          check('manager creates student for existing enrollment', createStudent.status === 201 && createStudent.data?.studentNumber === studentNumber && createStudent.data?.enrollmentId === smokeEnrollmentId, `status ${createStudent.status}`);
+
+          const duplicateStudent = await api('POST', '/students', {
+            token: managerToken,
+            body: { enrollmentId: smokeEnrollmentId, studentNumber: `SMK-${randomBytes(5).toString('hex')}` },
+          });
+          check('duplicate enrollment cannot create a second student', duplicateStudent.status === 409, `status ${duplicateStudent.status}`);
+
+          const studentSearch = await api('GET', `/students?search=${encodeURIComponent(studentNumber)}`, { token: managerToken });
+          check('student search finds exact student number', studentSearch.status === 200 && studentSearch.data?.total === 1 && studentSearch.data?.items?.[0]?.studentNumber === studentNumber, `status ${studentSearch.status}`);
+
+          if (createStudent.status === 201) {
+            const updateStudent = await api('PATCH', `/students/${createStudent.data.id}`, { token: managerToken, body: { status: 'ACTIVE', address: 'عنوان اختبار' } });
+            check('manager updates student status and profile', updateStudent.status === 200 && updateStudent.data?.status === 'ACTIVE' && updateStudent.data?.address === 'عنوان اختبار', `status ${updateStudent.status}`);
+          }
+        }
         const protectedDelete = await api('DELETE', `/academy/courses/${smokeCourseId}`, { token: managerToken });
         check('course with enrollments is protected from deletion', protectedDelete.status === 409, `status ${protectedDelete.status}`);
 
@@ -850,6 +878,7 @@ async function main() {
     try {
       if (createdLeadIds.length) { const linkedCustomers = await prisma.lead.findMany({ where: { id: { in: createdLeadIds } }, select: { customerId: true } }); for (const row of linkedCustomers) if (row.customerId && !createdCustomerIds.includes(row.customerId)) createdCustomerIds.push(row.customerId); }
       if (createdLeadIds.length) {
+        await prisma.student.deleteMany({ where: { id: { in: createdStudentIds } } });
         await prisma.attendance.deleteMany({
           where: { enrollment: { leadId: { in: createdLeadIds } } },
         });

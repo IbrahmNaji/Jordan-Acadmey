@@ -8,7 +8,32 @@ let shuttingDown = false;
 
 async function main() {
   try {
-    await prisma.$connect();
+    let attempt = 0;
+    while (true) {
+      try {
+        await prisma.$connect();
+        break;
+      } catch (err) {
+        const code =
+          typeof err === 'object' && err !== null && 'code' in err
+            ? String((err as { code: unknown }).code)
+            : '';
+        const message = err instanceof Error ? err.message : String(err);
+        const transient =
+          ['P1001', 'P1002', 'P1017'].includes(code) ||
+          /ECONNRESET|ECONNREFUSED|ETIMEDOUT|EAI_AGAIN|Can't reach database server|server has closed the connection/i.test(message);
+        if (!transient) throw err;
+
+        attempt += 1;
+        const delayMs = Math.min(30_000, 1_000 * 2 ** Math.min(attempt - 1, 5));
+        logger.warn('Database is temporarily unavailable; retrying connection.', {
+          code: code || 'CONNECTION_ERROR',
+          attempt,
+          delayMs,
+        });
+        await new Promise((resolve) => setTimeout(resolve, delayMs));
+      }
+    }
     logger.info('✅ Database connected');
 
     server = app.listen(env.PORT, '0.0.0.0', () => {

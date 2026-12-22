@@ -23,6 +23,7 @@ import brokerageRoutes from './modules/brokerage/brokerage.routes';
 import workshopRoutes from './modules/workshop/workshop.routes';
 import partsRoutes from './modules/parts/parts.routes';
 import mediaRoutes from './modules/media/media.routes';
+import studentsRoutes from './modules/students/students.routes';
 import {
   isAdminRecoveryDiagnosticsEnabled,
   registerAdminRecoveryDiagnostics,
@@ -77,6 +78,7 @@ app.use('/api/brokerage', brokerageRoutes);
 app.use('/api/workshop', workshopRoutes);
 app.use('/api/parts', partsRoutes);
 app.use('/api/media', mediaRoutes);
+app.use('/api/students', studentsRoutes);
 
 registerAdminRecoveryDiagnostics({
   app,

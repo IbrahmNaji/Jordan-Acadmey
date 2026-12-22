@@ -62,6 +62,7 @@ const navigationGroups: { label: string; items: NavItem[] }[] = [
         label: 'التسجيلات والدفعات',
         icon: GraduationCap,
       },
+      { to: '/admin/students', label: 'الطلاب', icon: GraduationCap, roles: ['ADMIN', 'MANAGER'] },
       {
         to: '/admin/attendance',
         label: 'الحضور',
@@ -111,6 +112,7 @@ const PAGE_TITLES: Array<{ test: (path: string) => boolean; title: string }> = [
   { test: (p) => p === '/admin/operations', title: 'الكراج وقطع الغيار' },
   { test: (p) => p === '/admin/follow-ups', title: 'المتابعات المستحقة' },
   { test: (p) => p === '/admin/enrollments', title: 'التسجيلات والدفعات' },
+  { test: (p) => p === '/admin/students', title: 'إدارة الطلاب' },
   { test: (p) => p === '/admin/attendance', title: 'الحضور' },
   { test: (p) => p === '/admin/academy', title: 'إدارة الأكاديمية' },
   { test: (p) => p === '/admin/campaigns', title: 'مصادر التسويق' },
