@@ -58,13 +58,6 @@ services:
         value: https://academy-crm-site.onrender.com
 
 databases:
-  - name: academy-crm-db
-    databaseName: academy_crm
-    user: academy_crm_user
-    postgresMajorVersion: "17"
-    region: frankfurt
-    plan: free
-    ipAllowList: []
   - name: academy-crm-db-new
     databaseName: academy_crm_new
     user: academy_crm_user_new
