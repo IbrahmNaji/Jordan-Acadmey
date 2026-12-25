@@ -25,6 +25,7 @@ const Campaigns = lazy(() => import('./pages/Campaigns'));
 const Enrollments = lazy(() => import('./pages/Enrollments'));
 const Students = lazy(() => import('./pages/Students'));
 const Reports = lazy(() => import('./pages/Reports'));
+const Accounting = lazy(() => import('./pages/Accounting'));
 const UsersPage = lazy(() => import('./pages/Users'));
 const AuditLog = lazy(() => import('./pages/AuditLog'));
 const Vehicles = lazy(() => import('./pages/Vehicles'));
@@ -180,6 +181,7 @@ export default function App() {
                   }
                 />
                 <Route path="reports" element={<Reports />} />
+                <Route path="accounting" element={<RequireRole roles={['ADMIN', 'MANAGER']}><Accounting /></RequireRole>} />
                 <Route path="users" element={<UsersPage />} />
                 <Route
                   path="audit"

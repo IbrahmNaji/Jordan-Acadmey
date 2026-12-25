@@ -15,6 +15,7 @@ import {
   Car,
   Wrench,
   ClipboardCheck,
+  CircleDollarSign,
   ExternalLink,
   GraduationCap,
   LayoutDashboard,
@@ -81,6 +82,7 @@ const navigationGroups: { label: string; items: NavItem[] }[] = [
     label: 'التحليل والإدارة',
     items: [
       { to: '/admin/reports', label: 'التقارير', icon: BarChart3, roles: ['ADMIN', 'MANAGER'] },
+      { to: '/admin/accounting', label: 'المحاسبة', icon: CircleDollarSign, roles: ['ADMIN', 'MANAGER'] },
       {
         to: '/admin/users',
         label: 'فريق العمل',
@@ -117,6 +119,7 @@ const PAGE_TITLES: Array<{ test: (path: string) => boolean; title: string }> = [
   { test: (p) => p === '/admin/academy', title: 'إدارة الأكاديمية' },
   { test: (p) => p === '/admin/campaigns', title: 'مصادر التسويق' },
   { test: (p) => p === '/admin/reports', title: 'التقارير' },
+  { test: (p) => p === '/admin/accounting', title: 'المحاسبة' },
   { test: (p) => p === '/admin/users', title: 'فريق العمل' },
   { test: (p) => p === '/admin/audit', title: 'سجل العمليات' },
 ];

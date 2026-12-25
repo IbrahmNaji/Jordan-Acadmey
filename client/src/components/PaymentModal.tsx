@@ -39,6 +39,7 @@ export default function PaymentModal({
     : 0;
   const paymentMutation = useRecordPayment();
   const [serverError, setServerError] = useState<string | null>(null);
+  const [idempotencyKey, setIdempotencyKey] = useState(() => crypto.randomUUID());
 
   const {
     register,
@@ -58,6 +59,7 @@ export default function PaymentModal({
   useEffect(() => {
     if (!open) return;
     setServerError(null);
+    setIdempotencyKey(crypto.randomUUID());
     reset({
       amount: remaining,
       method: 'CASH',
@@ -77,6 +79,7 @@ export default function PaymentModal({
     try {
       await paymentMutation.mutateAsync({
         enrollmentId: enrollment.id,
+        idempotencyKey,
         payload: {
           amount: values.amount,
           method: values.method,
@@ -84,6 +87,7 @@ export default function PaymentModal({
           note: values.note || undefined,
         },
       });
+      setIdempotencyKey(crypto.randomUUID());
       onClose();
     } catch (error) {
       setServerError(getApiErrorMessage(error));

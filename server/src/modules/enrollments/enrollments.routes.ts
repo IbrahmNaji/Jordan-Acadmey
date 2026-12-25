@@ -9,6 +9,11 @@ import { asyncHandler } from '../../utils/asyncHandler';
 import { assertEnrollmentAccess } from '../../utils/access';
 import { recordAudit, requestIp } from '../../utils/audit';
 import { notifyRoles } from '../../utils/notifications';
+import {
+  postAcademyPayment,
+  postEnrollmentFee,
+  postEnrollmentFeeAdjustment,
+} from '../accounting/accounting.service';
 
 const router = Router();
 router.use(authenticate);
@@ -251,6 +256,11 @@ router.post(
         },
         include: DETAIL_INCLUDE,
       });
+      await postEnrollmentFee(tx, {
+        enrollmentId: created.id,
+        amount: new Prisma.Decimal(totalFee),
+        userId: req.user!.id,
+      });
       await tx.lead.update({
         where: { id: leadId },
         data: { status: 'ENROLLED', convertedAt: new Date() },
@@ -427,10 +437,20 @@ router.patch(
     if (body.endDate !== undefined) data.endDate = body.endDate;
     if (body.notes !== undefined) data.notes = body.notes;
 
-    const updated = await prisma.enrollment.update({
-      where: { id },
-      data,
-      include: DETAIL_INCLUDE,
+    const updated = await prisma.$transaction(async (tx) => {
+      const saved = await tx.enrollment.update({
+        where: { id },
+        data,
+        include: DETAIL_INCLUDE,
+      });
+      if (body.totalFee !== undefined) {
+        await postEnrollmentFeeAdjustment(tx, {
+          enrollmentId: id,
+          difference: new Prisma.Decimal(body.totalFee).minus(enrollment.totalFee),
+          userId: req.user!.id,
+        });
+      }
+      return saved;
     });
     await recordAudit({
       actor: req.user,
@@ -467,6 +487,18 @@ router.post(
       req.user!,
       enrollmentId(req.params.id),
     );
+    const idempotencyKey = req.get('Idempotency-Key')?.trim();
+    if (idempotencyKey && (idempotencyKey.length < 8 || idempotencyKey.length > 200)) {
+      throw new AppError(400, 'INVALID_IDEMPOTENCY_KEY');
+    }
+    if (idempotencyKey) {
+      const previous = await prisma.payment.findUnique({ where: { idempotencyKey } });
+      if (previous) {
+        if (previous.enrollmentId !== enrollment.id) throw new AppError(409, 'IDEMPOTENCY_KEY_REUSED');
+        res.status(200).json(previous);
+        return;
+      }
+    }
     if (enrollment.status === 'CANCELLED') {
       throw new AppError(400, 'ENROLLMENT_CANCELLED');
     }
@@ -478,9 +510,21 @@ router.post(
     }
 
     const payment = await prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT id FROM "Enrollment" WHERE id = ${enrollment.id} FOR UPDATE`;
+      const current = await tx.enrollment.findUnique({
+        where: { id: enrollment.id },
+        select: { totalFee: true, paidAmount: true, status: true },
+      });
+      if (!current || current.status === 'CANCELLED') {
+        throw new AppError(409, 'ENROLLMENT_NOT_PAYABLE');
+      }
+      if (amount.greaterThan(current.totalFee.minus(current.paidAmount))) {
+        throw new AppError(400, 'PAYMENT_EXCEEDS_REMAINING');
+      }
       const created = await tx.payment.create({
         data: {
           enrollmentId: enrollment.id,
+          idempotencyKey,
           amount,
           method: req.body.method,
           reference: req.body.reference,
@@ -491,6 +535,17 @@ router.post(
       await tx.enrollment.update({
         where: { id: enrollment.id },
         data: { paidAmount: { increment: amount } },
+      });
+      await postAcademyPayment(tx, {
+        paymentId: created.id,
+        method: req.body.method,
+        amount,
+        paidAt: created.paidAt,
+        userId: req.user!.id,
+        studentName: enrollment.lead?.fullName ?? 'طالب',
+        enrollmentId: enrollment.id,
+        totalFee: current.totalFee,
+        paidBefore: current.paidAmount,
       });
       return created;
     });

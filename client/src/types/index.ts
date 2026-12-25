@@ -123,6 +123,7 @@ export interface Activity {
 
 export interface Payment {
   id: string;
+  receiptNumber: number;
   enrollmentId: string;
   amount: DecimalLike;
   method: PaymentMethod;

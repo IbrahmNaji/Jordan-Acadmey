@@ -95,10 +95,12 @@ export async function updateEnrollment(
 export async function recordPayment(
   enrollmentId: string,
   payload: RecordPaymentPayload,
+  idempotencyKey: string,
 ): Promise<Payment> {
   const { data } = await api.post<Payment>(
     `/enrollments/${enrollmentId}/payments`,
     payload,
+    { headers: { 'Idempotency-Key': idempotencyKey } },
   );
   return data;
 }

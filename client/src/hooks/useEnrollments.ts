@@ -72,8 +72,8 @@ export function useUpdateEnrollment(id: string) {
 export function useRecordPayment() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (vars: { enrollmentId: string; payload: RecordPaymentPayload }) =>
-      recordPayment(vars.enrollmentId, vars.payload),
+    mutationFn: (vars: { enrollmentId: string; payload: RecordPaymentPayload; idempotencyKey: string }) =>
+      recordPayment(vars.enrollmentId, vars.payload, vars.idempotencyKey),
     onSuccess: () => invalidateEnrollmentRelated(qc),
   });
 }

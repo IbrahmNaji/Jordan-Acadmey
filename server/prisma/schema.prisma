@@ -38,6 +38,7 @@ model User {
   createdPartsQuotations     PartsQuotation[]
   uploadedMedia              MediaAsset[]
   createdSparePartListings   SparePartListing[]
+  journalEntries             JournalEntry[] @relation("journalEntryCreator")
 
   @@index([role])
 }
@@ -206,6 +207,8 @@ enum EnrollmentStatus {
 
 model Payment {
   id           String        @id @default(uuid())
+  receiptNumber Int          @unique @default(autoincrement())
+  idempotencyKey String?     @unique
   enrollmentId String
   enrollment   Enrollment    @relation(fields: [enrollmentId], references: [id], onDelete: Cascade)
   amount       Decimal       @db.Decimal(10, 2)
@@ -931,4 +934,74 @@ model Attendance {
 
   @@unique([enrollmentId, sessionDate])
   @@index([sessionDate])
+}
+
+enum AccountingBusinessUnit {
+  ACADEMY
+  GARAGE
+  BROKERAGE
+  GENERAL
+}
+
+enum AccountType {
+  ASSET
+  LIABILITY
+  EQUITY
+  REVENUE
+  EXPENSE
+}
+
+// Additive accounting ledger. Posted journal entries are immutable; corrections
+// are represented by a new reversing entry.
+model ChartAccount {
+  id              String                 @id @default(uuid())
+  code            String
+  name            String
+  type            AccountType
+  businessUnit    AccountingBusinessUnit @default(GENERAL)
+  isSystem        Boolean                @default(false)
+  isActive        Boolean                @default(true)
+  parentAccountId String?
+  parentAccount   ChartAccount?          @relation("chartAccountTree", fields: [parentAccountId], references: [id], onDelete: Restrict)
+  subAccounts     ChartAccount[]         @relation("chartAccountTree")
+  createdAt       DateTime               @default(now())
+  updatedAt       DateTime               @updatedAt
+  lines           JournalLine[]
+
+  @@unique([businessUnit, code])
+  @@index([businessUnit, type, isActive])
+  @@index([parentAccountId])
+}
+
+model JournalEntry {
+  id             String                 @id @default(uuid())
+  entryNumber    Int                    @unique @default(autoincrement())
+  businessUnit   AccountingBusinessUnit
+  currency       String                 @default("SYP")
+  entryDate      DateTime               @default(now())
+  description    String
+  sourceType     String?
+  sourceId       String?
+  idempotencyKey String?                @unique
+  createdById    String?
+  createdBy      User?                  @relation("journalEntryCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt      DateTime               @default(now())
+  lines          JournalLine[]
+
+  @@unique([sourceType, sourceId])
+  @@index([businessUnit, entryDate])
+  @@index([sourceType, sourceId])
+}
+
+model JournalLine {
+  id        String       @id @default(uuid())
+  entryId   String
+  entry     JournalEntry @relation(fields: [entryId], references: [id], onDelete: Restrict)
+  accountId String
+  account   ChartAccount @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  debit     Decimal      @default(0) @db.Decimal(14, 2)
+  credit    Decimal      @default(0) @db.Decimal(14, 2)
+  memo      String?
+
+  @@index([accountId, entryId])
 }
