@@ -8,9 +8,6 @@ import { prisma } from './config/prisma';
 import { errorHandler } from './middleware/errorHandler';
 
 import authRoutes from './modules/auth/auth.routes';
-import leadsRoutes from './modules/leads/leads.routes';
-import campaignsRoutes from './modules/campaigns/campaigns.routes';
-import activitiesRoutes from './modules/activities/activities.routes';
 import enrollmentsRoutes from './modules/enrollments/enrollments.routes';
 import reportsRoutes from './modules/reports/reports.routes';
 import usersRoutes from './modules/users/users.routes';
@@ -76,9 +73,6 @@ app.use(
 );
 
 app.use('/api/auth', authRoutes);
-app.use('/api/leads', leadsRoutes);
-app.use('/api/campaigns', campaignsRoutes);
-app.use('/api/activities', activitiesRoutes);
 app.use('/api/enrollments', enrollmentsRoutes);
 app.use('/api/reports', reportsRoutes);
 app.use('/api/users', usersRoutes);

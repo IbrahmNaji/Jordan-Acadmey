@@ -41,21 +41,3 @@ export interface PublicCourseDetail extends PublicCourse {
   instructor: PublicInstructor | null;
   related: PublicCourse[];
 }
-
-export type ContactMethod = 'PHONE' | 'WHATSAPP' | 'EMAIL';
-
-export interface InquiryPayload {
-  fullName: string;
-  phone: string;
-  whatsapp?: string;
-  email?: string;
-  courseSlug?: string;
-  contactMethod: ContactMethod;
-  notes?: string;
-  consent: true;
-}
-
-export interface InquiryResponse {
-  ok: true;
-  duplicate: boolean;
-}

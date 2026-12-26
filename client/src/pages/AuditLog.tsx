@@ -20,31 +20,21 @@ const ACTION_LABEL: Record<string, string> = {
   'user.create': 'إنشاء مستخدم',
   'user.update': 'تعديل مستخدم',
   'user.password_reset': 'إعادة تعيين كلمة مرور',
-  'lead.create': 'إنشاء استفسار',
-  'lead.update': 'تحديث استفسار',
-  'lead.assign': 'إسناد استفسار',
-  'lead.status_change': 'تغيير حالة استفسار',
   'enrollment.create': 'تسجيل في دورة',
   'enrollment.update': 'تعديل تسجيل',
   'payment.create': 'تسجيل دفعة',
-  'campaign.create': 'إنشاء مصدر تسويق',
-  'campaign.update': 'تعديل مصدر تسويق',
 };
 
 const ENTITY_LABEL: Record<string, string> = {
   User: 'مستخدم',
-  Lead: 'استفسار',
   Enrollment: 'تسجيل',
   Payment: 'دفعة',
-  CampaignSource: 'مصدر تسويق',
 };
 
 const ENTITY_OPTIONS = [
   'User',
-  'Lead',
   'Enrollment',
   'Payment',
-  'CampaignSource',
 ];
 
 export default function AuditLog() {

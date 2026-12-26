@@ -1,10 +1,4 @@
-import type {
-  Channel,
-  CourseType,
-  EnrollmentStatus,
-  LeadStatus,
-  PaymentMethod,
-} from '../types';
+import type { CourseType, EnrollmentStatus, PaymentMethod } from '../types';
 
 export const COURSE_OPTIONS: Array<{ value: CourseType; label: string }> = [
   { value: 'MECHANICS', label: 'ميكانيكا' },
@@ -19,24 +13,6 @@ export const COURSE_LABEL: Record<CourseType, string> = {
   DIAGNOSTICS: 'تشخيص أعطال',
   HYBRID: 'هايبرد',
 };
-
-export const LEAD_STATUS_OPTIONS: Array<{
-  value: LeadStatus;
-  label: string;
-}> = [
-  { value: 'NEW', label: 'جديد' },
-  { value: 'CONTACTED', label: 'تم التواصل' },
-  { value: 'QUALIFIED', label: 'مؤهّل' },
-  { value: 'INTERESTED', label: 'مهتم' },
-  { value: 'FOLLOW_UP', label: 'متابعة' },
-  { value: 'ENROLLED', label: 'مسجّل' },
-  { value: 'LOST', label: 'مفقود' },
-  { value: 'NOT_INTERESTED', label: 'غير مهتم' },
-];
-
-export const LEAD_STATUS_LABEL = Object.fromEntries(
-  LEAD_STATUS_OPTIONS.map((s) => [s.value, s.label]),
-) as Record<LeadStatus, string>;
 
 export const ENROLLMENT_STATUS_OPTIONS: Array<{
   value: EnrollmentStatus;
@@ -79,16 +55,5 @@ export const PAYMENT_METHOD_LABEL: Record<PaymentMethod, string> = {
   CASH: 'نقدي',
   BANK_TRANSFER: 'حوالة بنكية',
   SHAM_CASH: 'شام كاش',
-  OTHER: 'أخرى',
-};
-
-export const CHANNEL_LABEL: Record<Channel, string> = {
-  FACEBOOK: 'فيسبوك',
-  INSTAGRAM: 'إنستغرام',
-  WHATSAPP: 'واتساب',
-  PHONE: 'هاتف',
-  WALK_IN: 'زيارة مباشرة',
-  REFERRAL: 'توصية',
-  GOOGLE_ADS: 'إعلانات جوجل',
   OTHER: 'أخرى',
 };

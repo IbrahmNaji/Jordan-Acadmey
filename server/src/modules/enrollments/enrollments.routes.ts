@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { Prisma } from '@prisma/client';
+import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { prisma } from '../../config/prisma';
 import { AppError } from '../../middleware/errorHandler';
@@ -9,6 +10,7 @@ import { asyncHandler } from '../../utils/asyncHandler';
 import { assertEnrollmentAccess } from '../../utils/access';
 import { recordAudit, requestIp } from '../../utils/audit';
 import { notifyRoles } from '../../utils/notifications';
+import { createCustomerForPerson } from '../../utils/customer';
 import {
   postAcademyPayment,
   postEnrollmentFee,
@@ -37,15 +39,8 @@ const COURSE_LABEL: Record<z.infer<typeof courseEnum>, string> = {
 const MONEY_MAX = 1_000_000_000;
 
 const DETAIL_INCLUDE = {
-  lead: {
-    select: {
-      id: true,
-      fullName: true,
-      phone: true,
-      whatsapp: true,
-      email: true,
-    },
-  },
+  customer: { select: { id: true, fullName: true, phone: true, email: true } },
+  student: { select: { id: true, studentNumber: true, status: true } },
   courseRef: {
     select: { id: true, title: true, shortTitle: true, slug: true },
   },
@@ -68,41 +63,39 @@ function enrollmentId(raw: unknown) {
   return parsed.data;
 }
 
+const createEnrollmentBody = z.object({
+  student: z.object({
+    fullName: z.string().trim().min(2).max(120),
+    phone: z.string().trim().min(6).max(32),
+    email: z.string().trim().email().max(254).optional(),
+    city: z.string().trim().max(80).optional(),
+  }).strict(),
+  studentNumber: z.string().trim().min(3).max(32).regex(/^[A-Za-z0-9_-]+$/).optional(),
+  course: courseEnum.optional(),
+  courseId: z.string().uuid().optional(),
+  batchId: z.string().uuid().optional(),
+  totalFee: z.number().positive().max(MONEY_MAX).optional(),
+  initialPayment: z.object({
+    amount: z.number().positive().max(MONEY_MAX),
+    method: paymentMethodEnum,
+    reference: z.string().trim().max(120).optional(),
+    note: z.string().trim().max(500).optional(),
+  }).strict().optional(),
+  paymentPlan: z.string().trim().max(120).optional(),
+  startDate: z.coerce.date().optional(),
+  endDate: z.coerce.date().optional(),
+  notes: z.string().trim().max(2000).optional(),
+}).strict().refine(
+  (value) => Boolean(value.course || value.courseId || value.batchId),
+  { message: 'COURSE_REQUIRED', path: ['courseId'] },
+);
+
 router.post(
   '/',
   requirePermission('enrollments:write'),
-  validate({
-    body: z
-      .object({
-        leadId: z.string().uuid(),
-        course: courseEnum.optional(),
-        courseId: z.string().uuid().optional(),
-        batchId: z.string().uuid().optional(),
-        totalFee: z.number().positive().max(MONEY_MAX).optional(),
-        paymentPlan: z.string().trim().max(120).optional(),
-        startDate: z.coerce.date().optional(),
-        endDate: z.coerce.date().optional(),
-        notes: z.string().trim().max(2000).optional(),
-      })
-      .strict()
-      .refine(
-        (value) => Boolean(value.course || value.courseId || value.batchId),
-        { message: 'COURSE_REQUIRED', path: ['courseId'] },
-      ),
-  }),
+  validate({ body: createEnrollmentBody }),
   asyncHandler(async (req, res) => {
-    const body = req.body as {
-      leadId: string;
-      course?: z.infer<typeof courseEnum>;
-      courseId?: string;
-      batchId?: string;
-      totalFee?: number;
-      paymentPlan?: string;
-      startDate?: Date;
-      endDate?: Date;
-      notes?: string;
-    };
-    const { leadId, paymentPlan, notes } = body;
+    const body = req.body as z.infer<typeof createEnrollmentBody>;
 
     let courseId: string | null = null;
     let batchId: string | null = null;
@@ -201,25 +194,11 @@ router.post(
       throw new AppError(400, 'INVALID_DATE_RANGE');
     }
 
-    if (req.user!.role === 'AGENT') {
-      const lead = await prisma.lead.findFirst({
-        where: { id: leadId, assignedToId: req.user!.id },
-        select: { id: true },
-      });
-      if (!lead) throw new AppError(404, 'LEAD_NOT_FOUND');
-    }
-
-    const [lead, existing] = await Promise.all([
-      prisma.lead.findUnique({ where: { id: leadId }, select: { id: true } }),
-      prisma.enrollment.findUnique({
-        where: { leadId },
-        select: { id: true },
-      }),
-    ]);
-    if (!lead) throw new AppError(404, 'LEAD_NOT_FOUND');
-    if (existing) throw new AppError(409, 'LEAD_ALREADY_ENROLLED');
-
     const courseLabel = courseTitle ?? COURSE_LABEL[courseType];
+    if (body.initialPayment && body.initialPayment.amount > totalFee) {
+      throw new AppError(400, 'PAYMENT_EXCEEDS_REMAINING');
+    }
+    const studentNumber = body.studentNumber ?? `JTA-${new Date().getFullYear()}-${randomUUID().slice(0, 8).toUpperCase()}`;
 
     const enrollment = await prisma.$transaction(async (tx) => {
       if (batchId) {
@@ -242,40 +221,57 @@ router.post(
         }
       }
 
+      const customer = await createCustomerForPerson(body.student, tx);
       const created = await tx.enrollment.create({
         data: {
-          leadId,
+          customerId: customer.id,
+          assignedToId: req.user!.role === 'AGENT' ? req.user!.id : undefined,
           course: courseType,
           courseId,
           batchId,
           totalFee,
-          paymentPlan,
+          paymentPlan: body.paymentPlan,
           startDate,
           endDate,
-          notes,
+          notes: body.notes,
         },
-        include: DETAIL_INCLUDE,
+      });
+      await tx.student.create({
+        data: { enrollmentId: created.id, studentNumber },
       });
       await postEnrollmentFee(tx, {
         enrollmentId: created.id,
         amount: new Prisma.Decimal(totalFee),
         userId: req.user!.id,
       });
-      await tx.lead.update({
-        where: { id: leadId },
-        data: { status: 'ENROLLED', convertedAt: new Date() },
-      });
-      await tx.activity.create({
-        data: {
-          leadId,
+      if (body.initialPayment) {
+        const payment = await tx.payment.create({
+          data: {
+            enrollmentId: created.id,
+            amount: body.initialPayment.amount,
+            method: body.initialPayment.method,
+            reference: body.initialPayment.reference,
+            note: body.initialPayment.note,
+            recordedById: req.user!.id,
+          },
+        });
+        await tx.enrollment.update({
+          where: { id: created.id },
+          data: { paidAmount: payment.amount },
+        });
+        await postAcademyPayment(tx, {
+          paymentId: payment.id,
+          method: payment.method,
+          amount: payment.amount,
+          paidAt: payment.paidAt,
           userId: req.user!.id,
-          type: 'ENROLLMENT',
-          content: `تم التسجيل في دورة ${courseLabel} برسوم ${Number(
-            totalFee,
-          ).toLocaleString('en-US')} ل.س`,
-        },
-      });
-      return created;
+          studentName: customer.fullName,
+          enrollmentId: created.id,
+          totalFee: new Prisma.Decimal(totalFee),
+          paidBefore: new Prisma.Decimal(0),
+        });
+      }
+      return tx.enrollment.findUniqueOrThrow({ where: { id: created.id }, include: DETAIL_INCLUDE });
     });
 
     await recordAudit({
@@ -284,13 +280,13 @@ router.post(
       entityType: 'Enrollment',
       entityId: enrollment.id,
       summary: `تسجيل جديد في دورة ${courseLabel}`,
-      metadata: { leadId, course: courseType, courseId, batchId, totalFee },
+      metadata: { studentNumber, course: courseType, courseId, batchId, totalFee, initialPayment: body.initialPayment?.amount ?? 0 },
       ip: requestIp(req),
     });
     await notifyRoles(['ADMIN', 'MANAGER'], {
       type: 'ENROLLMENT_CREATED',
       title: 'تسجيل جديد في دورة',
-      body: `${enrollment.lead?.fullName ?? ''} — ${courseLabel}`,
+      body: `${enrollment.customer.fullName} — ${courseLabel}`,
       link: '/admin/enrollments',
       entityType: 'Enrollment',
       entityId: enrollment.id,
@@ -315,19 +311,20 @@ router.get(
       })
       .parse(req.query);
 
-    const leadFilter: Prisma.LeadWhereInput = {};
+    const enrollmentFilter: Prisma.EnrollmentWhereInput = {};
     if (req.user!.role === 'AGENT') {
-      leadFilter.assignedToId = req.user!.id;
+      enrollmentFilter.assignedToId = req.user!.id;
     }
     if (query.search) {
-      leadFilter.OR = [
+      enrollmentFilter.customer = { OR: [
         { fullName: { contains: query.search, mode: 'insensitive' } },
         { phone: { contains: query.search } },
-      ];
+        { email: { contains: query.search, mode: 'insensitive' } },
+      ] };
     }
 
     const where: Prisma.EnrollmentWhereInput = {
-      ...(Object.keys(leadFilter).length ? { lead: leadFilter } : {}),
+      ...enrollmentFilter,
       ...(query.status && { status: query.status }),
       ...(query.course && { course: query.course }),
     };
@@ -542,7 +539,7 @@ router.post(
         amount,
         paidAt: created.paidAt,
         userId: req.user!.id,
-        studentName: enrollment.lead?.fullName ?? 'طالب',
+        studentName: enrollment.customer.fullName,
         enrollmentId: enrollment.id,
         totalFee: current.totalFee,
         paidBefore: current.paidAmount,
@@ -566,7 +563,7 @@ router.post(
     await notifyRoles(['ADMIN', 'MANAGER'], {
       type: 'PAYMENT_RECORDED',
       title: 'تم تسجيل دفعة',
-      body: `${enrollment.lead?.fullName ?? ''} — ${amount.toString()}`,
+      body: `${enrollment.customer.fullName} — ${amount.toString()}`,
       link: '/admin/enrollments',
       entityType: 'Payment',
       entityId: payment.id,

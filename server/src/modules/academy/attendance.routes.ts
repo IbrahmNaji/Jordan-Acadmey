@@ -73,7 +73,7 @@ router.get(
       select: {
         id: true,
         status: true,
-        lead: { select: { id: true, fullName: true, phone: true } },
+        customer: { select: { id: true, fullName: true, phone: true } },
         attendance: {
           where: { sessionDate },
           select: { status: true, note: true },
@@ -86,7 +86,7 @@ router.get(
         ...row,
         attendance: attendance[0] ?? null,
       }))
-      .sort((a, b) => a.lead.fullName.localeCompare(b.lead.fullName, 'ar'));
+      .sort((a, b) => a.customer.fullName.localeCompare(b.customer.fullName, 'ar'));
 
     res.json({
       batch,

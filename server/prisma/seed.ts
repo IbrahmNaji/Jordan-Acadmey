@@ -85,67 +85,8 @@ async function main() {
     envPassword: process.env.SEED_ADMIN_PASSWORD,
   });
 
-  const sources = [
-    { name: 'Facebook - Spring Ads', channel: 'FACEBOOK' as const },
-    { name: 'Instagram - Reels', channel: 'INSTAGRAM' as const },
-    { name: 'WhatsApp Direct', channel: 'WHATSAPP' as const },
-    { name: 'Walk-in', channel: 'WALK_IN' as const },
-    { name: 'Referral', channel: 'REFERRAL' as const },
-    { name: 'Google Ads', channel: 'GOOGLE_ADS' as const },
-  ];
-
-  for (const source of sources) {
-    await prisma.campaignSource.upsert({
-      where: { name: source.name },
-      update: {},
-      create: source,
-    });
-  }
-  console.log(`✓ ${sources.length} campaign sources ensured`);
 
   console.log('✓ no sample courses created; add real courses from the admin dashboard');
-
-  if (process.env.SEED_SAMPLE_DATA === 'true') {
-    if (isProduction) {
-      throw new Error('SEED_SAMPLE_DATA is not allowed in production.');
-    }
-    const agentEmail = 'agent@academy.local';
-    await ensureUser({
-      email: agentEmail,
-      fullName: 'موظف مبيعات',
-      role: 'AGENT',
-      envPassword: process.env.SEED_AGENT_PASSWORD,
-    });
-    const agent = await prisma.user.findUnique({
-      where: { email: agentEmail },
-      select: { id: true },
-    });
-    const source = await prisma.campaignSource.findFirst({
-      where: { name: 'Facebook - Spring Ads' },
-      select: { id: true },
-    });
-    const samples = [
-      { fullName: 'أحمد الخطيب', phone: '0932111111', interestedIn: 'MECHANICS' as const, status: 'NEW' as const },
-      { fullName: 'سارة الحلبي', phone: '0932222222', interestedIn: 'HYBRID' as const, status: 'CONTACTED' as const },
-      { fullName: 'محمد النجار', phone: '0932333333', interestedIn: 'DIAGNOSTICS' as const, status: 'INTERESTED' as const },
-    ];
-    for (const sample of samples) {
-      const exists = await prisma.lead.findFirst({
-        where: { phone: sample.phone },
-        select: { id: true },
-      });
-      if (exists) continue;
-      await prisma.lead.create({
-        data: {
-          ...sample,
-          city: 'دمشق',
-          sourceId: source?.id,
-          assignedToId: agent?.id,
-        },
-      });
-    }
-    console.log(`✓ Sample data ensured (${samples.length} leads max)`);
-  }
 
   console.log('🎉 Seed complete');
 }

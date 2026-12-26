@@ -6,7 +6,6 @@ import {
   Route,
   Routes,
   useLocation,
-  useParams,
 } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useAuthStore } from './store/auth';
@@ -18,10 +17,6 @@ import Layout from './components/Layout';
 
 const Login = lazy(() => import('./pages/Login'));
 const Dashboard = lazy(() => import('./pages/Dashboard'));
-const Leads = lazy(() => import('./pages/Leads'));
-const LeadDetails = lazy(() => import('./pages/LeadDetails'));
-const FollowUps = lazy(() => import('./pages/FollowUps'));
-const Campaigns = lazy(() => import('./pages/Campaigns'));
 const Enrollments = lazy(() => import('./pages/Enrollments'));
 const Students = lazy(() => import('./pages/Students'));
 const Reports = lazy(() => import('./pages/Reports'));
@@ -121,11 +116,6 @@ function ScrollToTop() {
   return null;
 }
 
-function LegacyLeadRedirect() {
-  const { id } = useParams<{ id: string }>();
-  return <Navigate to={id ? `/admin/leads/${id}` : '/admin/leads'} replace />;
-}
-
 export default function App() {
   return (
     <QueryClientProvider client={queryClient}>
@@ -161,14 +151,10 @@ export default function App() {
                 }
               >
                 <Route index element={<Dashboard />} />
-                <Route path="leads" element={<Leads />} />
                 <Route path="vehicles" element={<Vehicles />} />
                 <Route path="vehicles/new" element={<Navigate to="/admin/vehicles" replace />} />
                 <Route path="brokerage" element={<Brokerage />} />
                 <Route path="operations" element={<RequireRole roles={['ADMIN','MANAGER']}><Operations /></RequireRole>} />
-                <Route path="leads/:id" element={<LeadDetails />} />
-                <Route path="follow-ups" element={<FollowUps />} />
-                <Route path="campaigns" element={<Campaigns />} />
                 <Route path="enrollments" element={<Enrollments />} />
                 <Route path="students" element={<RequireRole roles={['ADMIN', 'MANAGER']}><Students /></RequireRole>} />
                 <Route path="attendance" element={<Attendance />} />
@@ -196,12 +182,6 @@ export default function App() {
 
               {/* ── روابط قديمة ──────────────────────────────── */}
               <Route path="/login" element={<Navigate to="/admin/login" replace />} />
-              <Route path="/leads" element={<Navigate to="/admin/leads" replace />} />
-              <Route path="/leads/:id" element={<LegacyLeadRedirect />} />
-              <Route
-                path="/campaigns"
-                element={<Navigate to="/admin/campaigns" replace />}
-              />
               <Route
                 path="/enrollments"
                 element={<Navigate to="/admin/enrollments" replace />}

@@ -111,7 +111,7 @@ export default function PaymentModal({
           <div>
             <h2 className="text-lg font-bold text-gray-900">تسجيل دفعة</h2>
             <p className="mt-0.5 text-xs text-gray-500">
-              {enrollment.lead?.fullName ?? 'طالب'} —{' '}
+              {enrollment.customer.fullName} —{' '}
               {COURSE_LABEL[enrollment.course] ?? enrollment.course}
             </p>
           </div>

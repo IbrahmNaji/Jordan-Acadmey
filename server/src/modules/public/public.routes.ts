@@ -28,30 +28,6 @@ const inquiryLimiter = rateLimit({
   },
 });
 
-const inquirySchema = z.object({
-  fullName: z.string().trim().min(2).max(120),
-  phone: z
-    .string()
-    .trim()
-    .min(6)
-    .max(24)
-    .regex(/^[\d+\s()-]+$/, 'رقم الهاتف غير صالح'),
-  whatsapp: z
-    .string()
-    .trim()
-    .max(24)
-    .regex(/^[\d+\s()-]*$/, 'رقم واتساب غير صالح')
-    .optional()
-    .or(z.literal('')),
-  email: z.string().trim().email().max(160).optional().or(z.literal('')),
-  courseSlug: z.string().trim().max(64).optional().or(z.literal('')),
-  contactMethod: z.enum(['PHONE', 'WHATSAPP', 'EMAIL']),
-  notes: z.string().trim().max(1500).optional().or(z.literal('')),
-  consent: z.literal(true, {
-    errorMap: () => ({ message: 'يجب الموافقة على سياسة الخصوصية' }),
-  }),
-});
-
 router.get('/vehicles', asyncHandler(async (_req, res) => { res.json({ items: await vehicles.publicList() }); }));
 router.get('/parts-listings', asyncHandler(async (_req, res) => {
   const items = await prisma.sparePartListing.findMany({
@@ -99,20 +75,6 @@ router.get(
     const course = await service.getCourse(req.params.slug);
     if (!course) throw new AppError(404, 'COURSE_NOT_FOUND');
     res.json(course);
-  }),
-);
-
-router.post(
-  '/inquiries',
-  inquiryLimiter,
-  validate({ body: inquirySchema }),
-  asyncHandler(async (req, res) => {
-    const result = await service.createInquiry(req.body, { ip: req.ip });
-    if (result.duplicate) {
-      res.status(200).json({ ok: true, duplicate: true });
-      return;
-    }
-    res.status(201).json({ ok: true, duplicate: false });
   }),
 );
 

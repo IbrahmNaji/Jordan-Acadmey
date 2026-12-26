@@ -19,8 +19,7 @@ model User {
   createdAt    DateTime  @default(now())
   updatedAt    DateTime  @updatedAt
 
-  assignedLeads           Lead[]           @relation("assignedLeads")
-  activities              Activity[]
+  assignedEnrollments     Enrollment[]     @relation("enrollmentAssignee")
   refreshTokens           RefreshToken[]
   notifications           Notification[]
   auditLogs               AuditLog[]
@@ -61,72 +60,6 @@ model RefreshToken {
   @@index([userId])
 }
 
-model CampaignSource {
-  id          String   @id @default(uuid())
-  name        String   @unique
-  channel     Channel
-  utmSource   String?
-  utmMedium   String?
-  utmCampaign String?
-  description String?
-  isActive    Boolean  @default(true)
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
-
-  leads Lead[]
-
-  @@index([channel])
-  @@index([isActive])
-}
-
-enum Channel {
-  FACEBOOK
-  INSTAGRAM
-  WHATSAPP
-  PHONE
-  WALK_IN
-  REFERRAL
-  GOOGLE_ADS
-  OTHER
-}
-
-model Lead {
-  id              String          @id @default(uuid())
-  fullName        String
-  phone           String
-  whatsapp        String?
-  email           String?
-  city            String?         @default("دمشق")
-  age             Int?
-  interestedIn    CourseType?
-  sourceId        String?
-  source          CampaignSource? @relation(fields: [sourceId], references: [id])
-  status          LeadStatus      @default(NEW)
-  assignedToId    String?
-  assignedTo      User?           @relation("assignedLeads", fields: [assignedToId], references: [id])
-  customerId      String?
-  customer        Customer?       @relation(fields: [customerId], references: [id], onDelete: SetNull)
-  notes           String?
-  nextFollowUpAt  DateTime?
-  lastContactedAt DateTime?
-  convertedAt     DateTime?
-  lostReason      String?
-  createdAt       DateTime        @default(now())
-  updatedAt       DateTime        @updatedAt
-
-  enrollment       Enrollment?
-  activities       Activity[]
-  consents         ConsentRecord[]
-  vehicleInquiries VehicleInquiry[]
-
-  @@index([status])
-  @@index([nextFollowUpAt])
-  @@index([assignedToId])
-  @@index([phone])
-  @@index([createdAt])
-  @@index([customerId])
-}
-
 enum CourseType {
   MECHANICS
   ELECTRICAL
@@ -134,21 +67,12 @@ enum CourseType {
   HYBRID
 }
 
-enum LeadStatus {
-  NEW
-  CONTACTED
-  QUALIFIED
-  INTERESTED
-  FOLLOW_UP
-  ENROLLED
-  LOST
-  NOT_INTERESTED
-}
-
 model Enrollment {
   id          String           @id @default(uuid())
-  leadId      String           @unique
-  lead        Lead             @relation(fields: [leadId], references: [id])
+  customerId  String
+  customer    Customer         @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  assignedToId String?
+  assignedTo  User?            @relation("enrollmentAssignee", fields: [assignedToId], references: [id], onDelete: SetNull)
   course      CourseType
   courseId    String?
   courseRef   Course?          @relation(fields: [courseId], references: [id], onDelete: SetNull)
@@ -172,6 +96,8 @@ model Enrollment {
   @@index([course])
   @@index([courseId])
   @@index([batchId])
+  @@index([customerId])
+  @@index([assignedToId])
 }
 
 enum StudentStatus {
@@ -182,7 +108,7 @@ enum StudentStatus {
   SUSPENDED
 }
 
-// Additive student identity layer. Existing Enrollment and Lead records remain intact.
+// Student identity remains separate from the student's shared customer contact record.
 model Student {
   id            String        @id @default(uuid())
   studentNumber String        @unique
@@ -230,34 +156,8 @@ enum PaymentMethod {
   OTHER
 }
 
-model Activity {
-  id        String       @id @default(uuid())
-  leadId    String
-  lead      Lead         @relation(fields: [leadId], references: [id], onDelete: Cascade)
-  userId    String?
-  user      User?        @relation(fields: [userId], references: [id], onDelete: SetNull)
-  type      ActivityType
-  content   String
-  metadata  Json?
-  createdAt DateTime     @default(now())
-
-  @@index([leadId])
-  @@index([userId])
-  @@index([createdAt])
-}
-
-enum ActivityType {
-  CALL
-  WHATSAPP_MSG
-  NOTE
-  STATUS_CHANGE
-  FOLLOW_UP_SET
-  ENROLLMENT
-  VEHICLE_INQUIRY
-}
-
-// Shared identity kept separate from any single business line. Leads,
-// enrollments, deals, and work orders reference this record instead of
+// Shared identity kept separate from any single business line. Enrollments,
+// deals, and work orders reference this record instead of
 // duplicating contact data. Records are archived, never hard-deleted.
 model Customer {
   id         String    @id @default(uuid())
@@ -271,9 +171,10 @@ model Customer {
   updatedAt  DateTime  @updatedAt
 
   contacts        CustomerContact[]
-  leads           Lead[]
+  enrollments     Enrollment[]
   consents        ConsentRecord[]
   vehicleListings VehicleListing[]
+  vehicleInquiries VehicleInquiry[]
   buyerDeals      BrokerageDeal[] @relation("dealBuyer")
   sellerDeals     BrokerageDeal[] @relation("dealSeller")
   workshopRequests WorkshopRequest[]
@@ -352,14 +253,15 @@ model VehicleListing {
 }
 
 model VehicleInquiry {
-  id        String         @id @default(uuid())
-  listingId String
-  listing   VehicleListing @relation(fields: [listingId], references: [id], onDelete: Restrict)
-  leadId    String         @unique
-  lead      Lead           @relation(fields: [leadId], references: [id], onDelete: Cascade)
-  createdAt DateTime       @default(now())
+  id         String         @id @default(uuid())
+  listingId  String
+  listing    VehicleListing @relation(fields: [listingId], references: [id], onDelete: Restrict)
+  customerId String
+  customer   Customer       @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  createdAt  DateTime       @default(now())
 
   @@index([listingId, createdAt])
+  @@index([customerId])
 }
 
 enum BrokerageDealStatus {
@@ -737,8 +639,6 @@ model ConsentRecord {
   id         String    @id @default(uuid())
   customerId String?
   customer   Customer? @relation(fields: [customerId], references: [id], onDelete: SetNull)
-  leadId     String?
-  lead       Lead?     @relation(fields: [leadId], references: [id], onDelete: SetNull)
   purpose    String
   version    String
   grantedAt  DateTime  @default(now())
@@ -748,7 +648,6 @@ model ConsentRecord {
   createdAt  DateTime  @default(now())
 
   @@index([customerId])
-  @@index([leadId])
   @@index([purpose])
 }
 

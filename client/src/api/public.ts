@@ -1,8 +1,6 @@
 import axios from 'axios';
 import { API_BASE } from './client';
 import type {
-  InquiryPayload,
-  InquiryResponse,
   PublicCourse,
   PublicCourseDetail,
   PublicInstructor,
@@ -39,16 +37,6 @@ export async function fetchPublicCourse(
 ): Promise<PublicCourseDetail> {
   const { data } = await publicApi.get<PublicCourseDetail>(
     `/public/courses/${encodeURIComponent(slug)}`,
-  );
-  return data;
-}
-
-export async function submitInquiry(
-  payload: InquiryPayload,
-): Promise<InquiryResponse> {
-  const { data } = await publicApi.post<InquiryResponse>(
-    '/public/inquiries',
-    payload,
   );
   return data;
 }

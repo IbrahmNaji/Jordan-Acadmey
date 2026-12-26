@@ -15,7 +15,7 @@ const statusSchema = z.enum(['REGISTERED', 'ACTIVE', 'GRADUATED', 'WITHDRAWN', '
 const studentInclude = {
   enrollment: {
     include: {
-      lead: { select: { id: true, fullName: true, phone: true, whatsapp: true, email: true } },
+      customer: { select: { id: true, fullName: true, phone: true, email: true } },
       courseRef: { select: { id: true, title: true, shortTitle: true } },
       batch: { select: { id: true, code: true, title: true, startDate: true, endDate: true } },
     },
@@ -33,8 +33,8 @@ router.get('/', requirePermission('students:read'), asyncHandler(async (req, res
     ...(query.status ? { status: query.status } : {}),
     ...(query.search ? { OR: [
       { studentNumber: { contains: query.search, mode: 'insensitive' } },
-      { enrollment: { lead: { fullName: { contains: query.search, mode: 'insensitive' } } } },
-      { enrollment: { lead: { phone: { contains: query.search } } } },
+      { enrollment: { customer: { fullName: { contains: query.search, mode: 'insensitive' } } } },
+      { enrollment: { customer: { phone: { contains: query.search } } } },
     ] } : {}),
   };
   const [items, total] = await Promise.all([
@@ -50,22 +50,6 @@ router.get('/:id', requirePermission('students:read'), asyncHandler(async (req, 
   const student = await prisma.student.findUnique({ where: { id: id.data }, include: studentInclude });
   if (!student) throw new AppError(404, 'STUDENT_NOT_FOUND');
   res.json(student);
-}));
-
-router.post('/', requirePermission('students:write'), validate({ body: z.object({
-  enrollmentId: z.string().uuid(),
-  studentNumber: z.string().trim().min(3).max(32).regex(/^[A-Za-z0-9_-]+$/),
-  status: statusSchema.default('REGISTERED'),
-  dateOfBirth: z.coerce.date().optional(),
-  address: z.string().trim().max(500).optional(),
-  guardianName: z.string().trim().max(120).optional(),
-  guardianPhone: z.string().trim().max(32).optional(),
-}).strict() }), asyncHandler(async (req, res) => {
-  const enrollment = await prisma.enrollment.findUnique({ where: { id: req.body.enrollmentId }, select: { id: true } });
-  if (!enrollment) throw new AppError(404, 'ENROLLMENT_NOT_FOUND');
-  const student = await prisma.student.create({ data: req.body, include: studentInclude });
-  await recordAudit({ actor: req.user, action: 'student.create', entityType: 'Student', entityId: student.id, summary: 'إنشاء سجل طالب', metadata: { studentNumber: student.studentNumber, enrollmentId: student.enrollmentId }, ip: requestIp(req) });
-  res.status(201).json(student);
 }));
 
 router.patch('/:id', requirePermission('students:write'), validate({ body: z.object({

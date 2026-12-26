@@ -16,7 +16,6 @@ import {
 } from 'lucide-react';
 import PageMeta from '../../components/public/PageMeta';
 import CourseCard from '../../components/public/CourseCard';
-import InquiryForm from '../../components/public/InquiryForm';
 import Reveal from '../../components/public/Reveal';
 import { Spinner } from '../../components/public/StateBlocks';
 import { usePublicCourse } from '../../hooks/usePublic';
@@ -28,30 +27,20 @@ import { resolveMediaUrl } from '../../api/media';
 export default function CourseDetailPage() {
   const { slug } = useParams<{ slug: string }>();
   const courseQuery = usePublicCourse(slug);
-  const [formVisible, setFormVisible] = useState(false);
   const [footerVisible, setFooterVisible] = useState(false);
 
   useEffect(() => {
     if (!courseQuery.data) return;
-    const form = document.getElementById('inquiry');
     const footer = document.querySelector('footer');
-    const formObserver = form
-      ? new IntersectionObserver(
-          ([entry]) => setFormVisible(entry.isIntersecting),
-          { threshold: 0.08 },
-        )
-      : null;
     const footerObserver = footer
       ? new IntersectionObserver(
           ([entry]) => setFooterVisible(entry.isIntersecting),
           { threshold: 0.05 },
         )
       : null;
-    if (form && formObserver) formObserver.observe(form);
     if (footer && footerObserver) footerObserver.observe(footer);
 
     return () => {
-      formObserver?.disconnect();
       footerObserver?.disconnect();
     };
   }, [courseQuery.data]);
@@ -97,7 +86,7 @@ export default function CourseDetailPage() {
   }
 
   const course = courseQuery.data;
-  const showMobileBar = course.registrationOpen !== false && !formVisible && !footerVisible;
+  const showMobileBar = course.registrationOpen !== false && !footerVisible;
 
   return (
     <div className="bg-paper pb-16 md:pb-0">
@@ -181,7 +170,7 @@ export default function CourseDetailPage() {
               </ul>
 
               <div className="mt-8 flex flex-wrap gap-3">
-                {course.registrationOpen !== false ? <a href="#inquiry" className="btn-flame">سجل الآن <ArrowDown size={16} aria-hidden="true" /></a> : <span className="border border-amber-300/50 bg-amber-400/10 px-4 py-3 text-sm font-bold text-amber-200">التسجيل مغلق حالياً</span>}
+                {course.registrationOpen !== false ? <a href="/contact" className="btn-flame">سجل الآن <ArrowDown size={16} aria-hidden="true" /></a> : <span className="border border-amber-300/50 bg-amber-400/10 px-4 py-3 text-sm font-bold text-amber-200">التسجيل مغلق حالياً</span>}
                 {contact.whatsapp && <a href={toWhatsAppLink(contact.whatsapp, `مرحباً، أستفسر عن ${course.title}`)} target="_blank" rel="noreferrer" className="btn-outline-light"><MessageCircle size={15}/> واتساب</a>}
                 <Link to="/courses" className="btn-outline-light">
                   كل المسارات
@@ -335,7 +324,7 @@ export default function CourseDetailPage() {
                 <div className="flex items-center justify-between gap-3"><dt className="text-steel-600">التسجيل</dt><dd className={course.registrationOpen === false ? 'font-semibold text-amber-700' : 'font-semibold text-green-700'}>{course.registrationOpen === false ? 'مغلق' : 'مفتوح'}</dd></div>
               </dl>
 
-              {course.registrationOpen !== false && <a href="#inquiry" className="btn-flame mt-5 w-full">سجل الآن <ArrowDown size={16} aria-hidden="true" /></a>}
+              {course.registrationOpen !== false && <a href="/contact" className="btn-flame mt-5 w-full">سجل الآن <ArrowDown size={16} aria-hidden="true" /></a>}
               {contact.whatsapp && <a href={toWhatsAppLink(contact.whatsapp, `مرحباً، أود الاستفسار عن ${course.title}`)} target="_blank" rel="noreferrer" className="mt-3 flex items-center justify-center gap-2 border border-green-600/30 bg-green-50 px-4 py-3 font-display text-xs font-bold text-green-800"><MessageCircle size={15}/> تواصل عبر WhatsApp</a>}
               <Link
                 to="/contact"
@@ -345,56 +334,12 @@ export default function CourseDetailPage() {
                 <ArrowLeft size={14} aria-hidden="true" />
               </Link>
               <p className="mt-4 text-[11px] leading-6 text-steel-600">
-                إرسال النموذج لا يُعد تسجيلاً نهائياً.
+                التسجيل النهائي يتم من خلال إدارة الأكاديمية.
               </p>
             </div>
           </aside>
         </div>
       </section>
-
-      {course.registrationOpen !== false && <section id="inquiry" className="scroll-mt-28 bg-white py-16 lg:py-20">
-        <div className="shell grid gap-10 lg:grid-cols-12 lg:gap-14">
-          <div className="lg:col-span-5">
-            <p className="eyebrow">الخطوة التالية</p>
-            <h2 className="mt-3 text-2xl font-extrabold leading-[1.35] text-ink-900 sm:text-3xl">
-              استفسارك بداية الحوار،
-              <br />
-              <span className="text-steel-600">وليس قراراً نهائياً.</span>
-            </h2>
-            <p className="mt-5 text-[14px] leading-8 text-steel-600">
-              اختر طريقة التواصل التي تناسبك. سنناقش خبرتك السابقة، ما يغطيه
-              المسار، والتفاصيل المتاحة للدفعة القادمة.
-            </p>
-            <ul className="mt-6 space-y-3">
-              {[
-                'لا نطلب رسوماً أو التزاماً لإرسال الاستفسار.',
-                'بياناتك تُستخدم للتواصل بخصوص استفسارك فقط.',
-                'يمكنك تحديد مسارك، أو ترك الخيار لنا.',
-              ].map((item) => (
-                <li
-                  key={item}
-                  className="flex items-start gap-3 text-[13px] leading-7 text-ink-800"
-                >
-                  <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center bg-flame-50 text-flame-700">
-                    <Check size={13} aria-hidden="true" />
-                  </span>
-                  {item}
-                </li>
-              ))}
-            </ul>
-            <p className="mt-6 flex items-start gap-2 text-[11px] leading-6 text-steel-600">
-              <Info size={13} className="mt-0.5 shrink-0" aria-hidden="true" />
-              {site.imagesNotice}
-            </p>
-          </div>
-          <div className="lg:col-span-7">
-            <InquiryForm
-              defaultCourseSlug={course.slug}
-              defaultCourseTitle={course.title}
-            />
-          </div>
-        </div>
-      </section>}
 
       {course.faqs?.length ? <section className="bg-paper py-14 lg:py-18"><div className="shell max-w-4xl"><p className="eyebrow"><CircleHelp size={14}/> أسئلة شائعة</p><h2 className="mt-3 text-2xl font-extrabold text-ink-900">إجابات قبل التسجيل</h2><div className="mt-6 divide-y divide-ink-900/10 border-y border-ink-900/10 bg-white">{course.faqs.map((faq, index) => <details key={`${faq.question}-${index}`} className="group p-5"><summary className="cursor-pointer list-none font-bold text-ink-900 marker:hidden">{faq.question}</summary><p className="mt-3 text-sm leading-7 text-steel-600">{faq.answer}</p></details>)}</div></div></section> : null}
 
@@ -437,7 +382,7 @@ export default function CourseDetailPage() {
               </p>
             </div>
             <a
-              href="#inquiry"
+              href="/contact"
               className="inline-flex min-h-[44px] shrink-0 items-center gap-2 bg-flame-500 px-4 font-display text-xs font-bold text-white"
             >
               اطلب معلومات

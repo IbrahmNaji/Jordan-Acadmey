@@ -32,9 +32,13 @@ export interface EnrollmentsResponse {
 }
 
 export interface CreateEnrollmentPayload {
-  leadId: string;
-  course: CourseType;
+  student: { fullName: string; phone: string; email?: string; city?: string };
+  studentNumber?: string;
+  course?: CourseType;
+  courseId?: string;
+  batchId?: string;
   totalFee: number;
+  initialPayment?: { amount: number; method: PaymentMethod; reference?: string; note?: string };
   paymentPlan?: string;
   startDate?: string;
   endDate?: string;

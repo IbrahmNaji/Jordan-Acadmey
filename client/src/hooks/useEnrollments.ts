@@ -27,7 +27,6 @@ function invalidateEnrollmentRelated(
   qc: ReturnType<typeof useQueryClient>,
 ) {
   qc.invalidateQueries({ queryKey: enrollmentKeys.all });
-  qc.invalidateQueries({ queryKey: ['leads'] });
   qc.invalidateQueries({ queryKey: ['dashboard'] });
   qc.invalidateQueries({ queryKey: ['reports'] });
 }

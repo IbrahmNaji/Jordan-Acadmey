@@ -1,8 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
 import {
   AlertCircle,
-  ExternalLink,
   Mail,
   Phone,
   Wallet,
@@ -129,30 +127,24 @@ export default function EnrollmentDetailsModal({
             <div className="flex flex-col gap-3 rounded-lg bg-gray-50 p-4 ring-1 ring-gray-200 sm:flex-row sm:items-center sm:justify-between">
               <div>
                 <p className="text-base font-semibold text-gray-900">
-                  {enrollment.lead?.fullName ?? 'طالب'}
+                  {enrollment.customer.fullName}
                 </p>
                 <div className="mt-2 flex flex-wrap items-center gap-3 text-xs text-gray-600">
-                  {enrollment.lead?.phone && (
+                  {enrollment.customer.phone && (
                     <span dir="ltr" className="inline-flex items-center gap-1">
                       <Phone size={12} />
-                      {enrollment.lead.phone}
+                      {enrollment.customer.phone}
                     </span>
                   )}
-                  {enrollment.lead?.email && (
+                  {enrollment.customer.email && (
                     <span dir="ltr" className="inline-flex items-center gap-1">
                       <Mail size={12} />
-                      {enrollment.lead.email}
+                      {enrollment.customer.email}
                     </span>
                   )}
                 </div>
               </div>
-              <Link
-                to={`/admin/leads/${enrollment.leadId}`}
-                className="inline-flex items-center gap-1.5 self-start rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-50"
-              >
-                <ExternalLink size={13} />
-                فتح بطاقة العميل
-              </Link>
+              {enrollment.student?.studentNumber && <span className="rounded-lg bg-white px-3 py-1.5 text-xs font-semibold text-gray-700 ring-1 ring-gray-200">رقم الطالب: {enrollment.student.studentNumber}</span>}
             </div>
 
             {/* Info + financial */}

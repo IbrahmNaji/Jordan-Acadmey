@@ -6,10 +6,6 @@ export async function fetchStudents(params: { search?: string; status?: StudentS
   const { data } = await api.get<StudentsResult>('/students', { params: { ...params, pageSize: 30 } });
   return data;
 }
-export async function createStudent(payload: { enrollmentId: string; studentNumber: string }) {
-  const { data } = await api.post<Student>('/students', payload);
-  return data;
-}
 export async function updateStudent(id: string, payload: { status: StudentStatus }) {
   const { data } = await api.patch<Student>(`/students/${id}`, payload);
   return data;

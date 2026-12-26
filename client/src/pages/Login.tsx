@@ -224,12 +224,12 @@ export default function Login() {
 
           <div className="max-w-sm">
             <h2 className="font-display text-4xl font-black leading-tight text-paper">
-              كل استفسار يبدأ
+              كل تسجيل يبدأ
               <br />
               رحلة جديدة.
             </h2>
             <p className="mt-4 text-sm leading-8 text-steel-400">
-              متابعة العملاء، إدارة التسجيلات والدفعات، وقراءة أداء الأكاديمية
+              إدارة الطلاب والتسجيلات والدفعات، وقراءة أداء الأكاديمية
               من مكان واحد.
             </p>
             <div className="mt-8 grid grid-cols-2 gap-4 border-t border-white/10 pt-6 text-xs text-steel-400">

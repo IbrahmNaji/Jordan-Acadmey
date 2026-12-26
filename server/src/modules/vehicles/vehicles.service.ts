@@ -46,13 +46,13 @@ export class VehiclesService {
   async owners(user: AuthUser, q: string) {
     return prisma.customer.findMany({ where: {
       archivedAt:null, ...(q && { OR:[{fullName:{contains:q,mode:'insensitive'}},{phone:{contains:q}}] }),
-      ...(user.role==='AGENT' && {leads:{some:{assignedToId:user.id}}}),
+      ...(user.role==='AGENT' && {vehicleListings:{some:{assignedToId:user.id}}}),
     }, select:{id:true,fullName:true,phone:true,city:true},orderBy:{fullName:'asc'},take:20 });
   }
   async create(input: VehicleInput, user: AuthUser) {
     let ownerId=input.ownerCustomerId;
     if(ownerId){
-      const owner=await prisma.customer.findFirst({where:{id:ownerId,archivedAt:null,...(user.role==='AGENT'&&{leads:{some:{assignedToId:user.id}}})},select:{id:true}});
+      const owner=await prisma.customer.findFirst({where:{id:ownerId,archivedAt:null,...(user.role==='AGENT'&&{vehicleListings:{some:{assignedToId:user.id}}})},select:{id:true}});
       if(!owner) throw new AppError(400,'INVALID_OR_OUT_OF_SCOPE_OWNER');
     }else if(!input.ownerName?.trim()) throw new AppError(400,'VEHICLE_OWNER_REQUIRED');
     if(!input.mediaPaths.every(mediaPath)|| (input.ownerAuthorizationPath&&!mediaPath(input.ownerAuthorizationPath))) throw new AppError(400,'INVALID_MEDIA_PATH');
@@ -75,7 +75,7 @@ export class VehiclesService {
   async update(id:string,input:Partial<VehicleInput>,user:AuthUser) {
     const v=await this.detail(id,user);
     if(input.mediaPaths&&!input.mediaPaths.every(mediaPath)) throw new AppError(400,'INVALID_MEDIA_PATH');
-    if(input.ownerCustomerId && input.ownerCustomerId!==v.ownerCustomerId){const owner=await prisma.customer.findFirst({where:{id:input.ownerCustomerId,archivedAt:null,...(user.role==='AGENT'&&{leads:{some:{assignedToId:user.id}}})},select:{id:true}});if(!owner)throw new AppError(400,'INVALID_OR_OUT_OF_SCOPE_OWNER');}
+    if(input.ownerCustomerId && input.ownerCustomerId!==v.ownerCustomerId){const owner=await prisma.customer.findFirst({where:{id:input.ownerCustomerId,archivedAt:null,...(user.role==='AGENT'&&{vehicleListings:{some:{assignedToId:user.id}}})},select:{id:true}});if(!owner)throw new AppError(400,'INVALID_OR_OUT_OF_SCOPE_OWNER');}
     if(input.ownerAuthorizationPath && !mediaPath(input.ownerAuthorizationPath))throw new AppError(400,'INVALID_MEDIA_PATH');
     const data:Prisma.VehicleListingUpdateInput={
       ...(input.ownerCustomerId&&{owner:{connect:{id:input.ownerCustomerId}}}),
@@ -127,16 +127,13 @@ export class VehiclesService {
   async inquiry(id:string,input:{fullName:string;phone:string;email?:string},ip?:string|null) {
     const listing=await prisma.vehicleListing.findFirst({where:{id,status:'APPROVED',publishedAt:{not:null}},select:{id:true,make:true,model:true,year:true}});
     if(!listing) throw new AppError(404,'VEHICLE_NOT_FOUND');
-    const source=await prisma.campaignSource.upsert({where:{name:'استفسار سوق المركبات'},update:{isActive:true},create:{name:'استفسار سوق المركبات',channel:'OTHER',description:'استفسارات إعلانات المركبات العامة'},select:{id:true}});
-    const lead=await prisma.$transaction(async tx=>{
+    const inquiry=await prisma.$transaction(async tx=>{
       const customer=await createCustomerForPerson({fullName:input.fullName,phone:input.phone,email:input.email,city:null},tx);
-      const created=await tx.lead.create({data:{fullName:input.fullName.trim(),phone:input.phone.trim(),email:input.email?.trim().toLowerCase()||null,customerId:customer.id,sourceId:source.id,status:'NEW',notes:`استفسار عن المركبة: ${listing.make} ${listing.model} ${listing.year}`}});
-      await tx.vehicleInquiry.create({data:{listingId:id,leadId:created.id}});
-      await tx.activity.create({data:{leadId:created.id,userId:null,type:'VEHICLE_INQUIRY',content:`استفسار عام عن المركبة ${listing.make} ${listing.model} ${listing.year}`,metadata:{listingId:id}}});
-      await tx.consentRecord.create({data:{customerId:customer.id,leadId:created.id,purpose:INQUIRY_CONSENT_PURPOSE,version:CONSENT_VERSION,source:'public_vehicle_inquiry',ipAddress:ip??null}});
+      const created=await tx.vehicleInquiry.create({data:{listingId:id,customerId:customer.id}});
+      await tx.consentRecord.create({data:{customerId:customer.id,purpose:INQUIRY_CONSENT_PURPOSE,version:CONSENT_VERSION,source:'public_vehicle_inquiry',ipAddress:ip??null}});
       return created;
     });
-    await notifyRoles(['ADMIN','MANAGER'],{type:'VEHICLE_INQUIRY',title:'استفسار جديد عن مركبة',body:`${input.fullName} — ${listing.make} ${listing.model}`,link:`/admin/leads/${lead.id}`,entityType:'Lead',entityId:lead.id,dedupeKey:`vehicle-inquiry-${lead.id}`});
+    await notifyRoles(['ADMIN','MANAGER'],{type:'VEHICLE_INQUIRY',title:'استفسار جديد عن مركبة',body:`${input.fullName} — ${listing.make} ${listing.model}`,link:'/admin/vehicles',entityType:'VehicleInquiry',entityId:inquiry.id,dedupeKey:`vehicle-inquiry-${inquiry.id}`});
     return {ok:true};
   }
 }

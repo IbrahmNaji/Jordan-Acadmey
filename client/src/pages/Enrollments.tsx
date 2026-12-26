@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
 import clsx from 'clsx';
 import {
   Banknote,
@@ -15,17 +14,21 @@ import {
 import EnrollmentStatusBadge from '../components/EnrollmentStatusBadge';
 import EnrollmentDetailsModal from '../components/EnrollmentDetailsModal';
 import PaymentModal from '../components/PaymentModal';
-import { useEnrollments } from '../hooks/useEnrollments';
+import { useCreateEnrollment, useEnrollments } from '../hooks/useEnrollments';
+import { fetchAcademyCourses, fetchBatches } from '../api/academy';
 import {
   COURSE_LABEL,
   COURSE_OPTIONS,
   ENROLLMENT_STATUS_OPTIONS,
+  PAYMENT_METHOD_OPTIONS,
 } from '../lib/constants';
 import { formatDate, formatMoney, toNumber } from '../lib/format';
 import type {
   CourseType,
   Enrollment,
   EnrollmentStatus,
+  AcademyBatch,
+  AcademyCourseSummary,
 } from '../types';
 
 const PAGE_SIZE = 20;
@@ -38,6 +41,7 @@ export default function Enrollments() {
   const [page, setPage] = useState(1);
   const [detailsId, setDetailsId] = useState<string | null>(null);
   const [paying, setPaying] = useState<Enrollment | null>(null);
+  const [registering, setRegistering] = useState(false);
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -118,18 +122,7 @@ export default function Enrollments() {
             متابعة الطلاب المسجّلين، الرسوم، والدفعات.
           </p>
         </div>
-        <Link
-          to="/admin/leads"
-          className="inline-flex items-center gap-2 self-start rounded-lg bg-ink-900 px-4 py-2 text-sm font-semibold text-white transition hover:bg-ink-800"
-        >
-          <Plus size={16} />
-          تسجيل عميل جديد
-        </Link>
-      </div>
-
-      <div className="rounded-lg bg-flame-50 px-3 py-2 text-xs text-ink-800 ring-1 ring-flame-200">
-        لإنشاء تسجيل جديد، افتح بطاقة العميل المحتمل من صفحة العملاء ثم اختر
-        «تحويل إلى تسجيل».
+        <button type="button" onClick={() => setRegistering(true)} className="inline-flex items-center gap-2 self-start rounded-lg bg-ink-900 px-4 py-2 text-sm font-semibold text-white transition hover:bg-ink-800"><Plus size={16} />تسجيل طالب جديد</button>
       </div>
 
       {/* Stats */}
@@ -281,17 +274,12 @@ export default function Enrollments() {
                         className="transition-colors hover:bg-flame-50/40"
                       >
                         <Td>
-                          <Link
-                            to={`/admin/leads/${enrollment.leadId}`}
-                            className="font-medium text-gray-900 hover:text-flame-700"
-                          >
-                            {enrollment.lead?.fullName ?? '—'}
-                          </Link>
+                          <span className="font-medium text-gray-900">{enrollment.customer.fullName}</span>
                           <p
                             dir="ltr"
                             className="mt-0.5 text-right text-xs tabular-nums text-gray-500"
                           >
-                            {enrollment.lead?.phone ?? ''}
+                            {enrollment.customer.phone ?? ''}
                           </p>
                         </Td>
                         <Td className="text-gray-700">
@@ -406,6 +394,7 @@ export default function Enrollments() {
         enrollment={paying}
         onClose={() => setPaying(null)}
       />
+      <RegisterStudentModal open={registering} onClose={() => setRegistering(false)} />
     </div>
   );
 }
@@ -427,6 +416,71 @@ function Th({
       {children}
     </th>
   );
+}
+
+function RegisterStudentModal({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const create = useCreateEnrollment();
+  const [courses, setCourses] = useState<AcademyCourseSummary[]>([]);
+  const [batches, setBatches] = useState<AcademyBatch[]>([]);
+  const [courseId, setCourseId] = useState('');
+  const [batchId, setBatchId] = useState('');
+  const [fullName, setFullName] = useState('');
+  const [phone, setPhone] = useState('');
+  const [email, setEmail] = useState('');
+  const [studentNumber, setStudentNumber] = useState('');
+  const [fee, setFee] = useState('');
+  const [initialPayment, setInitialPayment] = useState('');
+  const [paymentMethod, setPaymentMethod] = useState<'CASH' | 'BANK_TRANSFER' | 'SHAM_CASH' | 'OTHER'>('CASH');
+  const [error, setError] = useState('');
+  const selectedCourse = courses.find((courseItem) => courseItem.id === courseId);
+
+  useEffect(() => {
+    if (!open) return;
+    void fetchAcademyCourses({ status: 'PUBLISHED' }).then(setCourses).catch(() => setError('تعذر تحميل الدورات المتاحة.'));
+  }, [open]);
+  useEffect(() => {
+    setBatchId('');
+    if (!courseId) { setBatches([]); return; }
+    void fetchBatches({ courseId, status: 'OPEN' }).then(setBatches).catch(() => setError('تعذر تحميل الدفعات المفتوحة.'));
+    const price = courses.find((courseItem) => courseItem.id === courseId)?.price;
+    setFee(price == null ? '' : String(price));
+  }, [courseId, courses]);
+
+  if (!open) return null;
+  const submit = async (event: React.FormEvent) => {
+    event.preventDefault(); setError('');
+    try {
+      await create.mutateAsync({
+        student: { fullName: fullName.trim(), phone: phone.trim(), ...(email.trim() ? { email: email.trim() } : {}) },
+        ...(studentNumber.trim() ? { studentNumber: studentNumber.trim() } : {}),
+        courseId, ...(batchId ? { batchId } : {}), totalFee: Number(fee),
+        ...(Number(initialPayment) > 0 ? { initialPayment: { amount: Number(initialPayment), method: paymentMethod } } : {}),
+      });
+      onClose();
+    } catch (reason) {
+      const code = (reason as { response?: { data?: { error?: string } } }).response?.data?.error;
+      setError(code === 'UNIQUE_CONSTRAINT' ? 'رقم الطالب مستخدم مسبقاً. اتركه فارغاً لإنشاء رقم تلقائي.' : 'تعذر تسجيل الطالب. راجع البيانات والدورة والدفعة.');
+    }
+  };
+
+  return <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/50 p-4" role="dialog" aria-modal="true" onClick={onClose}>
+    <form onSubmit={submit} onClick={(event) => event.stopPropagation()} className="max-h-[92vh] w-full max-w-2xl space-y-4 overflow-y-auto rounded-2xl bg-white p-5 shadow-xl">
+      <div><h2 className="text-xl font-bold">تسجيل طالب جديد</h2><p className="mt-1 text-sm text-gray-500">ينشئ النظام ملف الطالب ورقمه ويربطه بالتسجيل والدورة في عملية واحدة.</p></div>
+      {error && <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</p>}
+      <div className="grid gap-3 sm:grid-cols-2">
+        <label className="text-sm sm:col-span-2">اسم الطالب<input required minLength={2} maxLength={120} value={fullName} onChange={(event) => setFullName(event.target.value)} className="mt-1 w-full rounded-lg border p-2" /></label>
+        <label className="text-sm">الهاتف<input required minLength={6} maxLength={32} value={phone} onChange={(event) => setPhone(event.target.value)} className="mt-1 w-full rounded-lg border p-2" /></label>
+        <label className="text-sm">البريد الإلكتروني<input type="email" value={email} onChange={(event) => setEmail(event.target.value)} className="mt-1 w-full rounded-lg border p-2" /></label>
+        <label className="text-sm">رقم الطالب <span className="text-gray-500">(اختياري)</span><input minLength={3} maxLength={32} pattern="[A-Za-z0-9_-]+" value={studentNumber} onChange={(event) => setStudentNumber(event.target.value)} placeholder="ينشأ تلقائياً إذا تُرك فارغاً" className="mt-1 w-full rounded-lg border p-2" /></label>
+        <label className="text-sm">الدورة<select required value={courseId} onChange={(event) => setCourseId(event.target.value)} className="mt-1 w-full rounded-lg border p-2"><option value="">اختر الدورة</option>{courses.map((item) => <option key={item.id} value={item.id}>{item.title}</option>)}</select></label>
+        <label className="text-sm">الدفعة<select value={batchId} onChange={(event) => setBatchId(event.target.value)} className="mt-1 w-full rounded-lg border p-2"><option value="">بدون دفعة محددة</option>{batches.map((item) => <option key={item.id} value={item.id}>{item.title || item.code || item.course?.title || item.id.slice(0, 8)}</option>)}</select></label>
+        <label className="text-sm">الرسوم المتفق عليها<input required type="number" min="0.01" step="0.01" value={fee} onChange={(event) => setFee(event.target.value)} className="mt-1 w-full rounded-lg border p-2" /></label>
+        <label className="text-sm">دفعة عند التسجيل <span className="text-gray-500">(اختياري)</span><input type="number" min="0" step="0.01" max={fee || undefined} value={initialPayment} onChange={(event) => setInitialPayment(event.target.value)} className="mt-1 w-full rounded-lg border p-2" /></label>
+        {Number(initialPayment) > 0 && <label className="text-sm">طريقة الدفع<select value={paymentMethod} onChange={(event) => setPaymentMethod(event.target.value as typeof paymentMethod)} className="mt-1 w-full rounded-lg border p-2">{PAYMENT_METHOD_OPTIONS.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}</select></label>}
+      </div>
+      <div className="flex justify-end gap-2 border-t pt-3"><button type="button" onClick={onClose} className="rounded-lg border px-4 py-2 text-sm">إلغاء</button><button disabled={create.isPending || !selectedCourse} className="rounded-lg bg-ink-900 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">{create.isPending ? 'جارٍ التسجيل…' : 'إنشاء التسجيل والطالب'}</button></div>
+    </form>
+  </div>;
 }
 
 function Td({
@@ -491,13 +545,7 @@ function EmptyState({
           مسح الفلاتر
         </button>
       ) : (
-        <Link
-          to="/admin/leads"
-          className="inline-flex items-center gap-2 rounded-lg bg-ink-900 px-4 py-2 text-sm font-semibold text-white transition hover:bg-ink-800"
-        >
-          <Plus size={16} />
-          الذهاب إلى العملاء
-        </Link>
+        <p className="text-xs text-gray-500">استخدم زر «تسجيل طالب جديد» لإضافة طالب ودورته مباشرة.</p>
       )}
     </div>
   );

@@ -11,7 +11,6 @@ import { useAuth } from '../store/auth';
 import {
   BarChart3,
   BookOpen,
-  CalendarClock,
   Car,
   Wrench,
   ClipboardCheck,
@@ -20,11 +19,9 @@ import {
   GraduationCap,
   LayoutDashboard,
   LogOut,
-  Megaphone,
   Menu,
   ScrollText,
   ShieldCheck,
-  Users,
   X,
 } from 'lucide-react';
 import clsx from 'clsx';
@@ -45,14 +42,8 @@ const navigationGroups: { label: string; items: NavItem[] }[] = [
     label: 'المتابعة اليومية',
     items: [
       { to: '/admin', label: 'لوحة التحكم', icon: LayoutDashboard, end: true },
-      { to: '/admin/leads', label: 'العملاء المحتملون', icon: Users },
       { to: '/admin/vehicles', label: 'إضافة مركبات للبيع', icon: Car, end: true },
       { to: '/admin/operations', label: 'الكراج وقطع الغيار', icon: Wrench, roles: ['ADMIN', 'MANAGER'] },
-      {
-        to: '/admin/follow-ups',
-        label: 'المتابعات المستحقة',
-        icon: CalendarClock,
-      },
     ],
   },
   {
@@ -75,7 +66,6 @@ const navigationGroups: { label: string; items: NavItem[] }[] = [
         icon: BookOpen,
         roles: ['ADMIN', 'MANAGER'],
       },
-      { to: '/admin/campaigns', label: 'مصادر التسويق', icon: Megaphone },
     ],
   },
   {
@@ -107,17 +97,13 @@ const ROLE_LABEL: Record<'ADMIN' | 'MANAGER' | 'AGENT', string> = {
 
 const PAGE_TITLES: Array<{ test: (path: string) => boolean; title: string }> = [
   { test: (p) => p === '/admin', title: 'لوحة التحكم' },
-  { test: (p) => /^\/admin\/leads\/.+/.test(p), title: 'بطاقة العميل' },
-  { test: (p) => p === '/admin/leads', title: 'العملاء المحتملون' },
   { test: (p) => p === '/admin/vehicles', title: 'بيع وشراء المركبات' },
   { test: (p) => p === '/admin/vehicles/new', title: 'إضافة مركبات للبيع' },
   { test: (p) => p === '/admin/operations', title: 'الكراج وقطع الغيار' },
-  { test: (p) => p === '/admin/follow-ups', title: 'المتابعات المستحقة' },
   { test: (p) => p === '/admin/enrollments', title: 'التسجيلات والدفعات' },
   { test: (p) => p === '/admin/students', title: 'إدارة الطلاب' },
   { test: (p) => p === '/admin/attendance', title: 'الحضور' },
   { test: (p) => p === '/admin/academy', title: 'إدارة الأكاديمية' },
-  { test: (p) => p === '/admin/campaigns', title: 'مصادر التسويق' },
   { test: (p) => p === '/admin/reports', title: 'التقارير' },
   { test: (p) => p === '/admin/accounting', title: 'المحاسبة' },
   { test: (p) => p === '/admin/users', title: 'فريق العمل' },

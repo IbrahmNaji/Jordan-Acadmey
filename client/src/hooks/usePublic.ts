@@ -1,11 +1,9 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import {
   fetchPublicCourse,
   fetchPublicCourses,
   fetchPublicInstructors,
-  submitInquiry,
 } from '../api/public';
-import type { InquiryPayload } from '../types/public';
 
 export const publicKeys = {
   courses: ['public', 'courses'] as const,
@@ -35,17 +33,5 @@ export function usePublicCourse(slug: string | undefined) {
     enabled: !!slug,
     staleTime: 5 * 60_000,
     retry: 1,
-  });
-}
-
-export function useSubmitInquiry() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (payload: InquiryPayload) => submitInquiry(payload),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ['leads'] });
-      qc.invalidateQueries({ queryKey: ['dashboard'] });
-      qc.invalidateQueries({ queryKey: ['reports'] });
-    },
   });
 }

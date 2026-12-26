@@ -314,13 +314,13 @@ export default function Attendance() {
                         <tr key={student.id} className="hover:bg-gray-50/60">
                           <td className="px-4 py-3">
                             <p className="font-medium text-gray-900">
-                              {student.lead.fullName}
+                              {student.customer.fullName}
                             </p>
                             <p
                               className="text-xs text-gray-400 tabular-nums"
                               dir="ltr"
                             >
-                              {student.lead.phone}
+                              {student.customer.phone}
                             </p>
                           </td>
                           <td className="px-4 py-3">

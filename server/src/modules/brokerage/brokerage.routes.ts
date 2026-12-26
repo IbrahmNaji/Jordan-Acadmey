@@ -40,9 +40,24 @@ function hideFinancials<T extends { commissions?: unknown }>(deal: T, user: NonN
 router.get('/deal-options', requirePermission('deals:write'), asyncHandler(async (req, res) => {
   const q = z.object({ search: z.string().trim().max(100).default('') }).parse(req.query);
   const assignment = req.user!.role === 'AGENT' ? req.user!.id : undefined;
+  const customerScope: Prisma.CustomerWhereInput = assignment ? {
+    OR: [
+      { vehicleListings: { some: { assignedToId: assignment } } },
+      { vehicleInquiries: { some: { listing: { assignedToId: assignment } } } },
+      { buyerDeals: { some: { createdById: assignment } } },
+      { sellerDeals: { some: { createdById: assignment } } },
+    ],
+  } : {};
+  const searchScope: Prisma.CustomerWhereInput | undefined = q.search ? {
+    OR: [{ fullName: { contains: q.search, mode: 'insensitive' } }, { phone: { contains: q.search } }],
+  } : undefined;
+  const customerWhere: Prisma.CustomerWhereInput = {
+    archivedAt: null,
+    ...(assignment && searchScope ? { AND: [customerScope, searchScope] } : assignment ? customerScope : searchScope ?? {}),
+  };
   const [listings, customers] = await Promise.all([
     prisma.vehicleListing.findMany({ where: { status: 'APPROVED', ...(assignment && { assignedToId: assignment }) }, select: { id: true, make: true, model: true, year: true, ownerCustomerId: true }, orderBy: { publishedAt: 'desc' }, take: 100 }),
-    prisma.customer.findMany({ where: { archivedAt: null, ...(q.search && { OR: [{ fullName: { contains: q.search, mode: 'insensitive' } }, { phone: { contains: q.search } }] }), ...(assignment && { leads: { some: { assignedToId: assignment } } }) }, select: { id: true, fullName: true, phone: true }, orderBy: { fullName: 'asc' }, take: 50 }),
+    prisma.customer.findMany({ where: customerWhere, select: { id: true, fullName: true, phone: true }, orderBy: { fullName: 'asc' }, take: 50 }),
   ]);
   res.json({ listings, customers });
 }));

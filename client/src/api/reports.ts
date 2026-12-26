@@ -1,5 +1,5 @@
 import api from './client';
-import type { DashboardStats, Lead, ReportOverview } from '../types';
+import type { DashboardStats, ReportOverview } from '../types';
 
 export interface CurrencyAmount { currency: string; amount: string }
 export interface BusinessLinesReport {
@@ -11,11 +11,6 @@ export interface BusinessLinesReport {
 
 export async function fetchDashboardStats(): Promise<DashboardStats> {
   const { data } = await api.get<DashboardStats>('/reports/dashboard');
-  return data;
-}
-
-export async function fetchFollowUps(): Promise<Lead[]> {
-  const { data } = await api.get<Lead[]>('/reports/follow-ups');
   return data;
 }
 
