@@ -13,12 +13,26 @@ router.use(authenticate);
 router.get('/academy', requirePermission('accounting:read'), asyncHandler(async (req, res) => {
   const q = z.object({ courseId: z.string().uuid().optional(), page: z.coerce.number().int().min(1).default(1), pageSize: z.coerce.number().int().min(1).max(100).default(50) }).parse(req.query);
   const where: Prisma.EnrollmentWhereInput = { status: { not: 'CANCELLED' }, ...(q.courseId ? { courseId: q.courseId } : {}), ...(req.user!.role === 'AGENT' ? { assignedToId: req.user!.id } : {}) };
-  const [rows, aggregate, total] = await Promise.all([
-    prisma.enrollment.findMany({ where, include: { customer: { select: { fullName: true, phone: true } }, student: { select: { studentNumber: true } }, courseRef: { select: { title: true, shortTitle: true } }, batch: { select: { code: true, title: true } } }, orderBy: { createdAt: 'desc' }, skip: (q.page - 1) * q.pageSize, take: q.pageSize }),
+  const [rows, aggregate, total, byCourse] = await Promise.all([
+    prisma.enrollment.findMany({ where, include: { customer: { select: { fullName: true, phone: true } }, student: { select: { studentNumber: true } }, courseRef: { select: { title: true, shortTitle: true, currency: true } }, batch: { select: { code: true, title: true } } }, orderBy: { createdAt: 'desc' }, skip: (q.page - 1) * q.pageSize, take: q.pageSize }),
     prisma.enrollment.aggregate({ where, _sum: { totalFee: true, paidAmount: true }, _count: true }),
     prisma.enrollment.count({ where }),
+    prisma.enrollment.groupBy({ by: ['courseId'], where, _sum: { totalFee: true, paidAmount: true }, _count: true }),
   ]);
-  res.json({ items: rows.map((row) => ({ ...row, remaining: Prisma.Decimal.max(0, row.totalFee.minus(row.paidAmount)).toFixed(2) })), total, page: q.page, pageSize: q.pageSize, summary: { count: aggregate._count, fees: (aggregate._sum.totalFee ?? new Prisma.Decimal(0)).toFixed(2), paid: (aggregate._sum.paidAmount ?? new Prisma.Decimal(0)).toFixed(2), remaining: Prisma.Decimal.max(0, (aggregate._sum.totalFee ?? new Prisma.Decimal(0)).minus(aggregate._sum.paidAmount ?? new Prisma.Decimal(0))).toFixed(2) } });
+  const courseIds = byCourse.map((group) => group.courseId).filter((id): id is string => Boolean(id));
+  const courseCurrencies = courseIds.length ? await prisma.course.findMany({ where: { id: { in: courseIds } }, select: { id: true, currency: true } }) : [];
+  const currencyForCourse = new Map(courseCurrencies.map((course) => [course.id, course.currency]));
+  const totalsByCurrency = new Map<string, { count: number; fees: Prisma.Decimal; paid: Prisma.Decimal }>();
+  for (const group of byCourse) {
+    const currency = group.courseId ? (currencyForCourse.get(group.courseId) ?? 'SYP') : 'SYP';
+    const current = totalsByCurrency.get(currency) ?? { count: 0, fees: new Prisma.Decimal(0), paid: new Prisma.Decimal(0) };
+    current.count += group._count;
+    current.fees = current.fees.plus(group._sum.totalFee ?? 0);
+    current.paid = current.paid.plus(group._sum.paidAmount ?? 0);
+    totalsByCurrency.set(currency, current);
+  }
+  const summaryByCurrency = Array.from(totalsByCurrency, ([currency, sums]) => ({ currency, count: sums.count, fees: sums.fees.toFixed(2), paid: sums.paid.toFixed(2), remaining: Prisma.Decimal.max(0, sums.fees.minus(sums.paid)).toFixed(2) }));
+  res.json({ items: rows.map((row) => ({ ...row, remaining: Prisma.Decimal.max(0, row.totalFee.minus(row.paidAmount)).toFixed(2) })), total, page: q.page, pageSize: q.pageSize, summary: { count: aggregate._count }, summaryByCurrency });
 }));
 
 function dayRange(date: string) {
