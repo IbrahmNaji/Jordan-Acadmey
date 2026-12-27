@@ -11,6 +11,7 @@ import type {
 export interface EnrollmentFilters {
   status?: EnrollmentStatus;
   course?: CourseType;
+  courseId?: string;
   search?: string;
   page?: number;
   pageSize?: number;
@@ -68,12 +69,18 @@ export async function fetchEnrollments(
     params: {
       status: params.status || undefined,
       course: params.course || undefined,
+      courseId: params.courseId || undefined,
       search: params.search?.trim() || undefined,
       page: params.page ?? 1,
       pageSize: params.pageSize ?? 25,
     },
   });
   return data;
+}
+
+export async function fetchRegisteredCourses(): Promise<Array<{ id: string; title: string; courseType: CourseType }>> {
+  const { data } = await api.get<{ items: Array<{ id: string; title: string; courseType: CourseType }> }>('/enrollments/registered-courses');
+  return data.items;
 }
 
 export async function fetchEnrollment(id: string): Promise<Enrollment> {
@@ -94,6 +101,10 @@ export async function updateEnrollment(
 ): Promise<Enrollment> {
   const { data } = await api.patch<Enrollment>(`/enrollments/${id}`, payload);
   return data;
+}
+
+export async function deleteEnrollment(id: string): Promise<void> {
+  await api.delete(`/enrollments/${id}`);
 }
 
 export async function recordPayment(

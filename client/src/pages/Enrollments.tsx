@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import clsx from 'clsx';
 import {
   Banknote,
@@ -8,23 +9,24 @@ import {
   Inbox,
   Plus,
   Search,
+  Trash2,
   Wallet,
   X,
 } from 'lucide-react';
 import EnrollmentStatusBadge from '../components/EnrollmentStatusBadge';
 import EnrollmentDetailsModal from '../components/EnrollmentDetailsModal';
 import PaymentModal from '../components/PaymentModal';
-import { useCreateEnrollment, useEnrollments } from '../hooks/useEnrollments';
+import { useCreateEnrollment, useDeleteEnrollment, useEnrollments } from '../hooks/useEnrollments';
 import { fetchAcademyCourses, fetchBatches } from '../api/academy';
+import { fetchRegisteredCourses } from '../api/enrollments';
+import { useAuth } from '../store/auth';
 import {
   COURSE_LABEL,
-  COURSE_OPTIONS,
   ENROLLMENT_STATUS_OPTIONS,
   PAYMENT_METHOD_OPTIONS,
 } from '../lib/constants';
 import { formatDate, formatMoney, toNumber } from '../lib/format';
 import type {
-  CourseType,
   Enrollment,
   EnrollmentStatus,
   AcademyBatch,
@@ -36,12 +38,16 @@ const PAGE_SIZE = 20;
 export default function Enrollments() {
   const [searchInput, setSearchInput] = useState('');
   const [search, setSearch] = useState('');
-  const [course, setCourse] = useState<CourseType | ''>('');
+  const [courseId, setCourseId] = useState('');
   const [status, setStatus] = useState<EnrollmentStatus | ''>('');
   const [page, setPage] = useState(1);
   const [detailsId, setDetailsId] = useState<string | null>(null);
   const [paying, setPaying] = useState<Enrollment | null>(null);
   const [registering, setRegistering] = useState(false);
+  const user = useAuth((state) => state.user);
+  const canDelete = user?.role === 'ADMIN';
+  const registeredCourses = useQuery({ queryKey: ['enrollments', 'registered-courses'], queryFn: fetchRegisteredCourses });
+  const deleteEnrollment = useDeleteEnrollment();
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -53,7 +59,7 @@ export default function Enrollments() {
 
   const enrollmentsQuery = useEnrollments({
     status: status || undefined,
-    course: course || undefined,
+    courseId: courseId || undefined,
     search: search || undefined,
     page,
     pageSize: PAGE_SIZE,
@@ -64,7 +70,7 @@ export default function Enrollments() {
   const total = enrollmentsQuery.data?.total ?? 0;
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
 
-  const hasFilters = search !== '' || course !== '' || status !== '';
+  const hasFilters = search !== '' || courseId !== '' || status !== '';
   const totalFees = toNumber(summary?.totalFees);
   const collected = toNumber(summary?.collected);
   const outstanding = Math.max(0, totalFees - collected);
@@ -72,7 +78,7 @@ export default function Enrollments() {
   const clearFilters = () => {
     setSearchInput('');
     setSearch('');
-    setCourse('');
+    setCourseId('');
     setStatus('');
     setPage(1);
   };
@@ -176,17 +182,17 @@ export default function Enrollments() {
           </div>
 
           <select
-            value={course}
+            value={courseId}
             onChange={(e) => {
-              setCourse(e.target.value as CourseType | '');
+              setCourseId(e.target.value);
               setPage(1);
             }}
             className="rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-flame-500"
           >
             <option value="">كل الدورات</option>
-            {COURSE_OPTIONS.map((c) => (
-              <option key={c.value} value={c.value}>
-                {c.label}
+            {registeredCourses.data?.map((registeredCourse) => (
+              <option key={registeredCourse.id} value={registeredCourse.id}>
+                {registeredCourse.title}
               </option>
             ))}
           </select>
@@ -219,6 +225,8 @@ export default function Enrollments() {
           )}
         </div>
       </div>
+
+      {deleteEnrollment.isError && <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-700">تعذر حذف الطالب. لم يتم حذف بياناته.</p>}
 
       {/* Table */}
       <div className="overflow-hidden rounded-xl bg-white ring-1 ring-gray-200">
@@ -343,6 +351,21 @@ export default function Enrollments() {
                               <Wallet size={13} />
                               دفعة
                             </button>
+                            {canDelete && <button
+                              type="button"
+                              disabled={deleteEnrollment.isPending}
+                              onClick={() => {
+                                const studentName = enrollment.customer.fullName;
+                                if (window.confirm(`حذف الطالب ${studentName} وتسجيله؟ سيُحذف معه سجل الدفعات والحضور المرتبط، ولا يمكن التراجع.`)) {
+                                  deleteEnrollment.mutate(enrollment.id);
+                                }
+                              }}
+                              aria-label={`حذف الطالب ${enrollment.customer.fullName}`}
+                              className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-red-700 hover:bg-red-50 disabled:opacity-50"
+                            >
+                              <Trash2 size={13} />
+                              حذف
+                            </button>}
                           </div>
                         </Td>
                       </tr>

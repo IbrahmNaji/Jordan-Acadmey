@@ -5,6 +5,7 @@ import {
 } from '@tanstack/react-query';
 import {
   createEnrollment,
+  deleteEnrollment,
   fetchEnrollment,
   fetchEnrollments,
   recordPayment,
@@ -64,6 +65,17 @@ export function useUpdateEnrollment(id: string) {
     onSuccess: (enrollment: Enrollment) => {
       qc.setQueryData(enrollmentKeys.detail(id), enrollment);
       invalidateEnrollmentRelated(qc);
+    },
+  });
+}
+
+export function useDeleteEnrollment() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => deleteEnrollment(id),
+    onSuccess: async () => {
+      invalidateEnrollmentRelated(qc);
+      await qc.invalidateQueries({ queryKey: ['students'] });
     },
   });
 }

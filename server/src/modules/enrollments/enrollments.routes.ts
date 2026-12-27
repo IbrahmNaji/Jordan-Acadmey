@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { prisma } from '../../config/prisma';
 import { AppError } from '../../middleware/errorHandler';
-import { authenticate, requirePermission } from '../../middleware/auth';
+import { authenticate, authorize, requirePermission } from '../../middleware/auth';
 import { validate } from '../../middleware/validate';
 import { asyncHandler } from '../../utils/asyncHandler';
 import { assertEnrollmentAccess } from '../../utils/access';
@@ -305,6 +305,7 @@ router.get(
       .object({
         status: statusEnum.optional(),
         course: courseEnum.optional(),
+        courseId: z.string().uuid().optional(),
         search: z.string().trim().min(1).max(120).optional(),
         page: z.coerce.number().int().min(1).max(10_000).default(1),
         pageSize: z.coerce.number().int().min(1).max(100).default(25),
@@ -327,6 +328,7 @@ router.get(
       ...enrollmentFilter,
       ...(query.status && { status: query.status }),
       ...(query.course && { course: query.course }),
+      ...(query.courseId && { courseId: query.courseId }),
     };
 
     const summaryWhere: Prisma.EnrollmentWhereInput = {
@@ -369,6 +371,56 @@ router.get(
       },
     });
   })
+);
+
+router.get(
+  '/registered-courses',
+  requirePermission('enrollments:read'),
+  asyncHandler(async (req, res) => {
+    const items = await prisma.course.findMany({
+      where: {
+        enrollments: {
+          some: {
+            status: { not: 'CANCELLED' },
+            ...(req.user!.role === 'AGENT' ? { assignedToId: req.user!.id } : {}),
+          },
+        },
+      },
+      select: { id: true, title: true, courseType: true },
+      orderBy: [{ sortOrder: 'asc' }, { title: 'asc' }],
+    });
+    res.json({ items });
+  }),
+);
+
+router.delete(
+  '/:id',
+  authorize('ADMIN'),
+  asyncHandler(async (req, res) => {
+    const id = enrollmentId(req.params.id);
+    const enrollment = await prisma.enrollment.findUnique({
+      where: { id },
+      include: { student: { select: { id: true, studentNumber: true } } },
+    });
+    if (!enrollment) throw new AppError(404, 'ENROLLMENT_NOT_FOUND');
+
+    await prisma.$transaction(async (tx) => {
+      if (enrollment.student) {
+        await tx.student.delete({ where: { id: enrollment.student.id } });
+      }
+      await tx.enrollment.delete({ where: { id } });
+    });
+    await recordAudit({
+      actor: req.user,
+      action: 'enrollment.delete',
+      entityType: 'Enrollment',
+      entityId: id,
+      summary: `حذف تسجيل الطالب ${enrollment.student?.studentNumber ?? enrollment.customerId}`,
+      metadata: { studentNumber: enrollment.student?.studentNumber ?? null, courseId: enrollment.courseId },
+      ip: requestIp(req),
+    });
+    res.status(204).send();
+  }),
 );
 
 router.get(
