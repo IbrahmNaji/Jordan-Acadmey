@@ -22,6 +22,7 @@ import partsRoutes from './modules/parts/parts.routes';
 import mediaRoutes from './modules/media/media.routes';
 import studentsRoutes from './modules/students/students.routes';
 import accountingRoutes from './modules/accounting/accounting.routes';
+import simpleAccountingRoutes from './modules/accounting/simple.routes';
 import {
   isAdminRecoveryDiagnosticsEnabled,
   registerAdminRecoveryDiagnostics,
@@ -87,6 +88,7 @@ app.use('/api/parts', partsRoutes);
 app.use('/api/media', mediaRoutes);
 app.use('/api/students', studentsRoutes);
 app.use('/api/accounting', accountingRoutes);
+app.use('/api/accounting/simple', simpleAccountingRoutes);
 
 registerAdminRecoveryDiagnostics({
   app,

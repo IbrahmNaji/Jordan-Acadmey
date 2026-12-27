@@ -426,13 +426,12 @@ function RegisterStudentModal({ open, onClose }: { open: boolean; onClose: () =>
   const [batchId, setBatchId] = useState('');
   const [fullName, setFullName] = useState('');
   const [phone, setPhone] = useState('');
-  const [email, setEmail] = useState('');
   const [studentNumber, setStudentNumber] = useState('');
-  const [fee, setFee] = useState('');
   const [initialPayment, setInitialPayment] = useState('');
   const [paymentMethod, setPaymentMethod] = useState<'CASH' | 'BANK_TRANSFER' | 'SHAM_CASH' | 'OTHER'>('CASH');
   const [error, setError] = useState('');
   const selectedCourse = courses.find((courseItem) => courseItem.id === courseId);
+  const selectedBatch = batches.find((batch) => batch.id === batchId);
 
   useEffect(() => {
     if (!open) return;
@@ -442,18 +441,21 @@ function RegisterStudentModal({ open, onClose }: { open: boolean; onClose: () =>
     setBatchId('');
     if (!courseId) { setBatches([]); return; }
     void fetchBatches({ courseId, status: 'OPEN' }).then(setBatches).catch(() => setError('تعذر تحميل الدفعات المفتوحة.'));
-    const price = courses.find((courseItem) => courseItem.id === courseId)?.price;
-    setFee(price == null ? '' : String(price));
   }, [courseId, courses]);
 
   if (!open) return null;
   const submit = async (event: React.FormEvent) => {
     event.preventDefault(); setError('');
+    const totalFee = Number(selectedCourse?.price);
+    if (!Number.isFinite(totalFee) || totalFee <= 0) {
+      setError('لا يوجد سعر صالح لهذه الدورة. أضف سعر الدورة من إدارة الأكاديمية أولاً.');
+      return;
+    }
     try {
       await create.mutateAsync({
-        student: { fullName: fullName.trim(), phone: phone.trim(), ...(email.trim() ? { email: email.trim() } : {}) },
+        student: { fullName: fullName.trim(), phone: phone.trim() },
         ...(studentNumber.trim() ? { studentNumber: studentNumber.trim() } : {}),
-        courseId, ...(batchId ? { batchId } : {}), totalFee: Number(fee),
+        courseId, ...(batchId ? { batchId } : {}), totalFee,
         ...(Number(initialPayment) > 0 ? { initialPayment: { amount: Number(initialPayment), method: paymentMethod } } : {}),
       });
       onClose();
@@ -470,15 +472,15 @@ function RegisterStudentModal({ open, onClose }: { open: boolean; onClose: () =>
       <div className="grid gap-3 sm:grid-cols-2">
         <label className="text-sm sm:col-span-2">اسم الطالب<input required minLength={2} maxLength={120} value={fullName} onChange={(event) => setFullName(event.target.value)} className="mt-1 w-full rounded-lg border p-2" /></label>
         <label className="text-sm">الهاتف<input required minLength={6} maxLength={32} value={phone} onChange={(event) => setPhone(event.target.value)} className="mt-1 w-full rounded-lg border p-2" /></label>
-        <label className="text-sm">البريد الإلكتروني<input type="email" value={email} onChange={(event) => setEmail(event.target.value)} className="mt-1 w-full rounded-lg border p-2" /></label>
         <label className="text-sm">رقم الطالب <span className="text-gray-500">(اختياري)</span><input minLength={3} maxLength={32} pattern="[A-Za-z0-9_-]+" value={studentNumber} onChange={(event) => setStudentNumber(event.target.value)} placeholder="ينشأ تلقائياً إذا تُرك فارغاً" className="mt-1 w-full rounded-lg border p-2" /></label>
         <label className="text-sm">الدورة<select required value={courseId} onChange={(event) => setCourseId(event.target.value)} className="mt-1 w-full rounded-lg border p-2"><option value="">اختر الدورة</option>{courses.map((item) => <option key={item.id} value={item.id}>{item.title}</option>)}</select></label>
-        <label className="text-sm">الدفعة<select value={batchId} onChange={(event) => setBatchId(event.target.value)} className="mt-1 w-full rounded-lg border p-2"><option value="">بدون دفعة محددة</option>{batches.map((item) => <option key={item.id} value={item.id}>{item.title || item.code || item.course?.title || item.id.slice(0, 8)}</option>)}</select></label>
-        <label className="text-sm">الرسوم المتفق عليها<input required type="number" min="0.01" step="0.01" value={fee} onChange={(event) => setFee(event.target.value)} className="mt-1 w-full rounded-lg border p-2" /></label>
-        <label className="text-sm">دفعة عند التسجيل <span className="text-gray-500">(اختياري)</span><input type="number" min="0" step="0.01" max={fee || undefined} value={initialPayment} onChange={(event) => setInitialPayment(event.target.value)} className="mt-1 w-full rounded-lg border p-2" /></label>
+        <label className="text-sm">الدفعة<select value={batchId} onChange={(event) => setBatchId(event.target.value)} className="mt-1 w-full rounded-lg border p-2"><option value="">بدون دفعة محددة</option>{batches.map((item) => <option key={item.id} value={item.id}>{[item.title, item.code].filter(Boolean).join(' — ') || item.course?.title || item.id.slice(0, 8)}</option>)}</select></label>
+        <label className="text-sm">رمز الشعبة<input readOnly value={selectedBatch?.code || '—'} aria-label="رمز الشعبة للدفعة المختارة" className="mt-1 w-full rounded-lg border bg-gray-50 p-2 text-gray-600" /></label>
+        {selectedCourse && <p className="text-xs text-gray-500 sm:col-span-2">{Number(selectedCourse.price) > 0 ? 'ستُحتسب رسوم التسجيل من سعر الدورة المسجل في النظام.' : 'لا يوجد سعر مضبوط لهذه الدورة؛ أضف السعر من إدارة الأكاديمية قبل التسجيل.'}</p>}
+        <label className="text-sm">دفعة عند التسجيل <span className="text-gray-500">(اختياري)</span><input type="number" min="0" step="0.01" max={selectedCourse?.price ?? undefined} value={initialPayment} onChange={(event) => setInitialPayment(event.target.value)} className="mt-1 w-full rounded-lg border p-2" /></label>
         {Number(initialPayment) > 0 && <label className="text-sm">طريقة الدفع<select value={paymentMethod} onChange={(event) => setPaymentMethod(event.target.value as typeof paymentMethod)} className="mt-1 w-full rounded-lg border p-2">{PAYMENT_METHOD_OPTIONS.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}</select></label>}
       </div>
-      <div className="flex justify-end gap-2 border-t pt-3"><button type="button" onClick={onClose} className="rounded-lg border px-4 py-2 text-sm">إلغاء</button><button disabled={create.isPending || !selectedCourse} className="rounded-lg bg-ink-900 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">{create.isPending ? 'جارٍ التسجيل…' : 'إنشاء التسجيل والطالب'}</button></div>
+      <div className="flex justify-end gap-2 border-t pt-3"><button type="button" onClick={onClose} className="rounded-lg border px-4 py-2 text-sm">إلغاء</button><button disabled={create.isPending || !selectedCourse || Number(selectedCourse.price) <= 0} className="rounded-lg bg-ink-900 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">{create.isPending ? 'جارٍ التسجيل…' : 'إنشاء التسجيل والطالب'}</button></div>
     </form>
   </div>;
 }
