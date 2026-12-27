@@ -1,0 +1,1 @@
+ALTER TABLE "GarageProduct" ALTER COLUMN "salePrice" DROP NOT NULL;

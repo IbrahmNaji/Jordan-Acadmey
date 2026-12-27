@@ -73,12 +73,8 @@ router.post('/garage/expenses', requirePermission('workshop:finance'), asyncHand
 }));
 
 router.post('/garage/products', requirePermission('workshop:finance'), asyncHandler(async (req, res) => {
-  const body = z.object({ name: z.string().trim().min(2).max(160), category: z.nativeEnum(GarageProductCategory), unit: z.string().trim().min(1).max(30).default('قطعة'), quantity: z.number().min(0).max(1_000_000), unitCost: z.number().min(0).max(1_000_000_000), salePrice: z.number().positive().max(1_000_000_000) }).strict().parse(req.body);
-  const product = await prisma.$transaction(async (tx) => {
-    const item = await tx.garageProduct.create({ data: { name: body.name, category: body.category, unit: body.unit, quantityOnHand: body.quantity, averageUnitCost: body.unitCost, salePrice: body.salePrice, createdById: req.user!.id } });
-    if (body.quantity > 0) await tx.garageStockMovement.create({ data: { productId: item.id, quantity: body.quantity, unitCost: body.unitCost, totalCost: new Prisma.Decimal(body.quantity).mul(body.unitCost), createdById: req.user!.id } });
-    return item;
-  });
+  const body = z.object({ name: z.string().trim().min(2).max(160), category: z.nativeEnum(GarageProductCategory), unit: z.string().trim().min(1).max(30).default('قطعة') }).strict().parse(req.body);
+  const product = await prisma.garageProduct.create({ data: { name: body.name, category: body.category, unit: body.unit, quantityOnHand: 0, averageUnitCost: 0, salePrice: null, createdById: req.user!.id } });
   res.status(201).json(product);
 }));
 
@@ -98,7 +94,7 @@ router.post('/garage/products/:id/restock', requirePermission('workshop:finance'
 }));
 
 router.post('/garage/sales', requirePermission('workshop:finance'), asyncHandler(async (req, res) => {
-  const body = z.object({ lines: z.array(z.object({ productId: z.string().uuid(), quantity: z.number().positive().max(1_000_000), unitPrice: z.number().positive().max(1_000_000_000).optional() }).strict()).min(1).max(50) }).strict().parse(req.body);
+  const body = z.object({ lines: z.array(z.object({ productId: z.string().uuid(), quantity: z.number().positive().max(1_000_000), unitPrice: z.number().positive().max(1_000_000_000) }).strict()).min(1).max(50) }).strict().parse(req.body);
   const sale = await prisma.$transaction(async (tx) => {
     const lines: Array<{ productId: string; quantity: Prisma.Decimal; unitPrice: Prisma.Decimal; unitCost: Prisma.Decimal; total: Prisma.Decimal; profit: Prisma.Decimal }> = [];
     for (const requested of body.lines) {
@@ -106,7 +102,7 @@ router.post('/garage/sales', requirePermission('workshop:finance'), asyncHandler
       const quantity = new Prisma.Decimal(requested.quantity);
       if (!product || !product.isActive) throw new AppError(404, 'GARAGE_PRODUCT_NOT_FOUND');
       if (product.quantityOnHand.lessThan(quantity)) throw new AppError(409, 'GARAGE_STOCK_INSUFFICIENT');
-      const unitPrice = requested.unitPrice === undefined ? product.salePrice : new Prisma.Decimal(requested.unitPrice);
+      const unitPrice = new Prisma.Decimal(requested.unitPrice);
       const total = quantity.mul(unitPrice); const cost = quantity.mul(product.averageUnitCost);
       const updated = await tx.garageProduct.updateMany({ where: { id: product.id, quantityOnHand: { gte: quantity } }, data: { quantityOnHand: { decrement: quantity } } });
       if (updated.count !== 1) throw new AppError(409, 'GARAGE_STOCK_INSUFFICIENT');
